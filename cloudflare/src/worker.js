@@ -1,5 +1,5 @@
 // CommentRadar Cloudflare Worker — free tier. UI static assets + JSON API + D1.
-const BLOCKED = ['fiverr.com','upwork.com','freelancer.com','peopleperhour.com','guru.com','linkedin.com','facebook.com','instagram.com','x.com','twitter.com','toptal.com','99designs.com','kwork.com'];
+const BLOCKED = ['fiverr.com','upwork.com','freelancer.com','peopleperhour.com','guru.com','linkedin.com','facebook.com','fb.com','instagram.com','x.com','twitter.com','toptal.com','99designs.com','kwork.com'];
 const CAT_MAP = {
   'seo':['digital-marketing','SEO'],'local-seo':['digital-marketing','Local SEO'],
   'ai-agents':['ai-services','AI Chatbots'],'ai-calling-agents':['ai-services','AI Agents'],
@@ -80,7 +80,8 @@ function mapCategory(s){
 function rowToSignal(r){
   return { id:r.id, buyerName:r.buyer_name, buyerAvatarUrl:r.buyer_avatar_url||null,
     buyerProfileUrl:r.buyer_profile_url||('https://www.fiverr.com/'+r.buyer_name),
-    contactEmail:null, contactWebsite:null, comment:r.comment, commentedAt:r.commented_at,
+    sellerProfileUrl:r.seller_profile_url||(r.seller_name?'https://www.fiverr.com/'+String(r.seller_name).replace(/^@/,''):null),
+    contactEmail:r._contact_email||null, contactWebsite:r._contact_website||null, contactSourceUrl:r._contact_source||null, comment:r.comment, commentedAt:r.commented_at,
     firstSeenAt:r.first_seen_at, sellerName:r.seller_name, categoryId:r.category_id,
     subcategory:r.subcategory, botCategory:r.bot_category, gigName:r.gig_name, gigUrl:r.gig_url,
     price:r.price_value, priceText:r.price_text, rating:r.rating, complaintType:r.complaint_type,
@@ -94,9 +95,11 @@ async function getState(env,req=null){
   const runs=(await env.DB.prepare('SELECT * FROM runs ORDER BY ran_at DESC LIMIT 200').all()).results;
   const filters=(await env.DB.prepare("SELECT * FROM saved_filters WHERE owner_id='owner' ORDER BY created_at ASC").all()).results;
   const setRow=await env.DB.prepare("SELECT value FROM settings WHERE key IN ('app:owner','app') ORDER BY key DESC").first();
+  const linked={}; for(const c of con){ if(c.signal_id&&!c.opted_out&&!linked[c.signal_id]) linked[c.signal_id]=c; }
+  for(const r of sig){ const c=linked[r.id]; if(c){ r._contact_email=c.email; r._contact_source=c.source_url; r._contact_website=c.domain?('https://'+c.domain):null; } }
   return {
     signals:sig.map(rowToSignal),
-    contacts:con.map(c=>({id:c.id,business:c.business,domain:c.domain,email:c.email,sourceUrl:c.source_url,foundAt:c.found_at,optedOut:!!c.opted_out})),
+    contacts:con.map(c=>({id:c.id,business:c.business,domain:c.domain,email:c.email,sourceUrl:c.source_url,foundAt:c.found_at,optedOut:!!c.opted_out,signalId:c.signal_id||null})),
     runs:runs.map(r=>({id:r.id,ranAt:r.ran_at,status:r.status,categoriesChecked:r.categories_checked,newSignals:r.new_signals,note:r.note})),
     savedFilters:filters.map(f=>({id:f.id,name:f.name,filters:JSON.parse(f.filters_json)})),
     settings:setRow?JSON.parse(setRow.value):null, prefs:req?prefsFromCookie(req):null
@@ -122,12 +125,20 @@ async function addSignals(env,list,isSampleDefault=false){
     const fuzzy=existing.some(e=>!!e.is_sample===isSample&&norm(e.buyer_name)===norm(buyer)&&norm(e.seller_name)===norm(seller)&&similarity(e.comment,s.comment)>=0.72);
     if(fuzzy){fuzzyDuplicates++;continue;}
     const [catId,sub]=mapCategory(s); const price=parsePrice(s.priceText??s.price);
+    const buyerProfileUrl=publicProfileUrl(s.buyerProfileUrl||s.buyer_profile_url,buyer);
+    const sellerProfileUrl=publicProfileUrl(s.sellerProfileUrl||s.seller_profile_url,seller);
     const id=s.id||('sig-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8));
-    await env.DB.prepare(`INSERT INTO signals(id,signature,buyer_name,buyer_avatar_url,buyer_profile_url,category_id,subcategory,bot_category,seller_name,gig_name,gig_url,price_text,price_value,rating,complaint_type,comment,commented_at,first_seen_at,repeat_evidence,score,strength,status,is_new,is_sample,note,follow_up_date,lead_stage,source,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',1,?,'',NULL,'new',?,?,?)`)
-      .bind(id,sig,buyer,s.buyerAvatarUrl||s.buyer_avatar_url||null,s.buyerProfileUrl||null,catId,s.subcategory||sub,s.botCategory||s.category||null,
+    const baseCols='id,signature,buyer_name,buyer_avatar_url,buyer_profile_url,category_id,subcategory,bot_category,seller_name,gig_name,gig_url,price_text,price_value,rating,complaint_type,comment,commented_at,first_seen_at,repeat_evidence,score,strength,status,is_new,is_sample,note,follow_up_date,lead_stage,source,created_at,updated_at';
+    const baseVals=[id,sig,buyer,s.buyerAvatarUrl||s.buyer_avatar_url||null,buyerProfileUrl,catId,s.subcategory||sub,s.botCategory||s.category||null,
         seller,s.gig||s.gigName||null,s.gigUrl||null,price.text,price.value,s.rating??null,s.complaint||s.complaintType||null,s.comment,
-        s.reviewDate||s.commentedAt||now(),s.firstSeenAt||now(),s.repeatEvidence||null,s.score??null,s.strength||'solid',isSample?1:0,s.source||'bot',now(),now()).run();
+        s.reviewDate||s.commentedAt||now(),s.firstSeenAt||now(),s.repeatEvidence||null,s.score??null,s.strength||'solid',isSample?1:0,s.source||'bot',now(),now()];
+    // status/is_new/note/follow_up/lead_stage are literals in VALUES; keep placeholder count aligned:
+    const ph="?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending',1,?,'',NULL,'new',?,?,?";
+    try{
+      await env.DB.prepare(`INSERT INTO signals(${baseCols},seller_profile_url) VALUES(${ph},?)`).bind(...baseVals,sellerProfileUrl).run();
+    }catch(e){ // pre-0004 DB without seller_profile_url column
+      await env.DB.prepare(`INSERT INTO signals(${baseCols}) VALUES(${ph})`).bind(...baseVals).run();
+    }
     existing.push({id,signature:sig,buyer_name:buyer,seller_name:seller,comment:s.comment,is_sample:isSample?1:0});
     added++;
   }
@@ -157,6 +168,215 @@ function authed(req,env){
   const t=env.BOT_TOKEN; if(!t) return false;
   return (req.headers.get('authorization')||'')==='Bearer '+t;
 }
+
+// ---- Public Business Contact Finder (legal, public-only) ----
+// Only emails literally published in HTML/mailto on the business's own site.
+// No guessing, no deobfuscation, no marketplace/social scraping.
+export function publicProfileUrl(url, username){
+  const u=String(url||'').trim();
+  if(/^https:\/\/www\.fiverr\.com\/[A-Za-z0-9_.-]+\/?$/.test(u)) return u.replace(/\/$/,'');
+  const name=String(username||'').trim().replace(/^@/,'');
+  if(/^[A-Za-z0-9_.-]+$/.test(name)) return 'https://www.fiverr.com/'+name;
+  return null;
+}
+const MULTI_TLD=new Set(['co.uk','org.uk','com.au','net.au','co.nz','com.br','co.in','com.pk','co.za','com.sg','com.mx','co.jp','com.tr','com.ar','com.co']);
+export function registrableDomain(host){
+  const h=String(host||'').toLowerCase().replace(/\.$/,''); const parts=h.split('.');
+  if(parts.length<=2) return h;
+  return MULTI_TLD.has(parts.slice(-2).join('.'))?parts.slice(-3).join('.'):parts.slice(-2).join('.');
+}
+export function isBlockedHost(host){
+  const h=String(host||'').toLowerCase().replace(/\.$/,'');
+  return BLOCKED.some(d=>h===d||h.endsWith('.'+d));
+}
+export function isPrivateHost(host){
+  let h=String(host||'').toLowerCase().replace(/\.$/,'').replace(/^\[|\]$/g,'');
+  if(h==='localhost'||h.endsWith('.localhost')||h.endsWith('.local')||h.endsWith('.internal')||h==='metadata.google.internal'||h==='instance-data') return true;
+  const v4=h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if(v4){ const [a,b]=[Number(v4[1]),Number(v4[2])];
+    if(a===0||a===10||a===127||a>=224) return true;
+    if(a===172&&b>=16&&b<=31) return true;
+    if(a===192&&b===168) return true;
+    if(a===169&&b===254) return true;               // link-local / cloud metadata
+    if(a===192&&b===0) return true;
+    if(a===198&&(b===18||b===19||b===51)) return true;
+    if(a===203&&b===0) return true;
+    return false; }
+  if(h.includes(':')){ // IPv6 literal
+    if(h==='::1'||h==='::') return true;
+    if(/^fe[89ab]/.test(h)||/^f[cd]/.test(h)||h.startsWith('ff')) return true;
+    if(h.startsWith('2001:db8')) return true;
+    const mapped=h.match(/::ffff:(\d+\.\d+\.\d+\.\d+)$/); if(mapped) return isPrivateHost(mapped[1]);
+    return false; }
+  return false;
+}
+export function validateFinderUrl(raw){
+  let t=String(raw||'').trim(); if(!t) return {error:'empty URL'};
+  if(!/^[a-z][a-z0-9+.-]*:/i.test(t)) t='https://'+t;
+  let u; try{ u=new URL(t); }catch{ return {error:'invalid URL'}; }
+  if(u.protocol!=='http:'&&u.protocol!=='https:') return {error:'only http/https URLs are allowed',blocked:true};
+  if(u.username||u.password) return {error:'URLs with credentials are blocked',blocked:true};
+  if(u.port&&u.port!=='80'&&u.port!=='443') return {error:'non-standard ports are blocked',blocked:true};
+  const host=u.hostname.toLowerCase();
+  if(isBlockedHost(host)) return {error:'marketplace/social domain blocked: '+host,blocked:true};
+  if(isPrivateHost(host)) return {error:'private/local address blocked (SSRF guard): '+host,blocked:true};
+  if(!host.includes('.')&&!host.includes(':')) return {error:'invalid host: '+host};
+  u.hash=''; return {url:u};
+}
+const JUNK_LOCAL=new Set(['noreply','no-reply','donotreply','do-not-reply','no_reply','postmaster','mailer-daemon','bounce','bounces','test','testing','demo','sample','placeholder','your','you','name','email','username','user','someone','anyone','info@example','admin@example','lorem','ipsum','sentry','abuse','webmaster@example']);
+const JUNK_DOMAIN=['example.com','example.org','example.net','example','yourdomain.com','your-domain.com','domain.com','email.com','mysite.com','website.com','company.com','test.com','localhost','sentry.io','wixpress.com','cloudflare.com','googleapis.com','gstatic.com','schema.org','w3.org','wordpress.org','gravatar.com'];
+export function isJunkEmail(email){
+  const e=String(email||'').toLowerCase(); const [local,domain]=e.split('@');
+  if(!local||!domain||!domain.includes('.')) return true;
+  if(JUNK_LOCAL.has(local)) return true;
+  if(/^(no-?reply|do-?not-?reply)/.test(local)) return true;
+  if(local.includes('placeholder')||local.includes('yourname')||local.includes('your-name')||local.includes('your_email')) return true;
+  if(JUNK_DOMAIN.some(d=>domain===d||domain.endsWith('.'+d))) return true;
+  if(/(^|\.)example\./.test(domain)||domain.endsWith('.example')||domain.endsWith('.test')||domain.endsWith('.invalid')||domain.endsWith('.local')) return true;
+  if(/\.(png|jpe?g|gif|svg|webp|css|js|ico|woff2?)$/.test(domain)) return true;
+  if(/@\d+x$/.test(e)||local.endsWith('@2x')) return true;
+  return false;
+}
+export function extractEmails(html){
+  const out=new Set(); const text=String(html||'');
+  for(const m of text.matchAll(/mailto:([^"'<>\s?]+)/gi)){
+    let e=m[1]; try{ e=decodeURIComponent(e); }catch{}
+    e=e.trim().toLowerCase().replace(/[.,;:]+$/,'');
+    if(/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(e)&&!isJunkEmail(e)) out.add(e);
+  }
+  for(const m of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g)){
+    const e=m[0].toLowerCase().replace(/[.,;:]+$/,'');
+    if(!isJunkEmail(e)) out.add(e);
+  }
+  return [...out];
+}
+export function robotsDisallows(robotsText, path){
+  // Simple robots.txt: groups for * or CommentRadar; longest matching rule wins.
+  let best=null;
+  const all=[];
+  let curAgents=[], curRules=[], seenRule=false;
+  const commit=()=>{ if(curAgents.some(a=>a==='*'||a==='commentradar')) all.push(...curRules); curAgents=[]; curRules=[]; seenRule=false; };
+  for(const rawLine of String(robotsText||'').split(/\r?\n/)){
+    const line=rawLine.replace(/#.*$/,'').trim(); if(!line) continue;
+    const i=line.indexOf(':'); if(i<0) continue;
+    const key=line.slice(0,i).trim().toLowerCase(), val=line.slice(i+1).trim();
+    if(key==='user-agent'){ if(seenRule) commit(); curAgents.push(val.toLowerCase()); }
+    else if(key==='disallow'||key==='allow'){ seenRule=true; if(val) curRules.push({allow:key==='allow',path:val}); }
+  }
+  commit();
+  for(const r of all){
+    const pat=r.path.replace(/\$$/,'');
+    if(path.startsWith(pat.replace(/\*.*$/,''))||pat==='/'||path===pat){
+      const len=pat.length;
+      if(!best||len>best.len||(len===best.len&&r.allow)) best={len,allow:r.allow};
+    }
+  }
+  return best?!best.allow:false;
+}
+async function fetchLimited(url, fetchFn, siteDomain){
+  // Manual redirects (max 3); every hop re-validated, must stay on same site domain.
+  let current=url;
+  for(let hop=0;hop<=3;hop++){
+    const v=validateFinderUrl(current.href);
+    if(v.error) return {blocked:true,error:v.error};
+    if(registrableDomain(current.hostname)!==siteDomain) return {blocked:true,error:'redirect to a different domain blocked: '+current.hostname};
+    const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),8000);
+    let res;
+    try{
+      res=await fetchFn(current.href,{redirect:'manual',signal:ctl.signal,headers:{'user-agent':'CommentRadarBot/1.0 (+public contact finder; respects robots.txt)','accept':'text/html,application/xhtml+xml,text/plain'}});
+    }catch(e){ clearTimeout(timer); return {error:(e&&e.name==='AbortError')?'timeout after 8s':'fetch failed: '+String(e&&e.message||e)}; }
+    clearTimeout(timer);
+    if([301,302,303,307,308].includes(res.status)){
+      const loc=res.headers.get('location'); if(!loc) return {error:'redirect without location ('+res.status+')'};
+      if(hop===3) return {error:'too many redirects'};
+      try{ current=new URL(loc,current.href); }catch{ return {error:'invalid redirect location'}; }
+      continue;
+    }
+    if(res.status===403||res.status===429) return {status:res.status,stop:true,error:'site returned '+res.status+' — stopped for this site'};
+    if(res.status<200||res.status>=300) return {status:res.status,error:'HTTP '+res.status};
+    const ct=(res.headers.get('content-type')||'').toLowerCase();
+    if(ct&&!/text\/html|application\/xhtml|text\/plain/.test(ct)) return {status:res.status,error:'not HTML ('+ct.split(';')[0]+')'};
+    const declared=Number(res.headers.get('content-length')||0);
+    if(declared>1048576) return {status:res.status,error:'page larger than 1MB — skipped'};
+    let text='';
+    if(res.body&&typeof res.body.getReader==='function'){
+      const reader=res.body.getReader(); const dec=new TextDecoder(); let total=0;
+      while(true){ const {done,value}=await reader.read(); if(done) break;
+        total+=value.byteLength; if(total>1048576){ try{await reader.cancel();}catch{} return {status:res.status,error:'page larger than 1MB — skipped'}; }
+        text+=dec.decode(value,{stream:true}); }
+      text+=dec.decode();
+    }else{ text=await res.text(); if(text.length>1048576) text=text.slice(0,1048576); }
+    return {status:res.status,text,finalUrl:current.href};
+  }
+  return {error:'too many redirects'};
+}
+export async function runContactFinder(env, urls, fetchFn=fetch, signalId=null){
+  const results=[];
+  const existing=(await env.DB.prepare("SELECT * FROM contacts WHERE owner_id='owner'").all()).results;
+  const byEmail=new Map(existing.map(c=>[String(c.email||'').toLowerCase(),c]));
+  const suppressedDomains=new Set(existing.filter(c=>c.opted_out).map(c=>String(c.domain||'').toLowerCase()));
+  const suppressedEmails=new Set(existing.filter(c=>c.opted_out).map(c=>String(c.email||'').toLowerCase()));
+  for(const raw of urls){
+    const entry={url:String(raw),site:null,status:'error',found:[],blocked:null,errors:[],pagesChecked:[]};
+    results.push(entry);
+    const v=validateFinderUrl(raw);
+    if(v.error){ entry.status=v.blocked?'blocked':'error'; entry.blocked=v.blocked?v.error:null; if(!v.blocked) entry.errors.push(v.error); continue; }
+    const origin=v.url.origin, domain=registrableDomain(v.url.hostname);
+    entry.site=domain;
+    if(suppressedDomains.has(domain)){ entry.status='suppressed'; entry.blocked='domain is on the opt-out / suppression list'; continue; }
+    // robots.txt first; disallow / (or the page path) is respected.
+    let robots='';
+    const rb=await fetchLimited(new URL(origin+'/robots.txt'),fetchFn,domain);
+    if(rb.text) robots=rb.text;
+    else if(rb.stop){ entry.errors.push('robots.txt: '+rb.error); entry.status='error'; continue; }
+    if(robots&&robotsDisallows(robots,'/')){ entry.status='blocked'; entry.blocked='robots.txt disallows crawling this site'; continue; }
+    const paths=['/','/contact','/contact-us'];
+    const foundMap=new Map();
+    let stopped=false;
+    for(const path of paths){
+      if(robots&&robotsDisallows(robots,path)) continue;
+      const pageUrl=new URL(origin+path);
+      const r=await fetchLimited(pageUrl,fetchFn,domain);
+      entry.pagesChecked.push(path);
+      if(r.blocked){ entry.errors.push(path+': '+r.error); continue; }
+      if(r.stop){ entry.errors.push(path+': '+r.error); stopped=true; break; }
+      if(r.error){ if(path==='/') entry.errors.push(path+': '+r.error); continue; }
+      for(const email of extractEmails(r.text)){
+        if(!foundMap.has(email)) foundMap.set(email,r.finalUrl||pageUrl.href);
+      }
+    }
+    for(const [email,sourceUrl] of foundMap){
+      const item={email,sourceUrl,sameDomain:registrableDomain(email.split('@')[1])===domain,saved:false,alreadySaved:false,suppressed:false};
+      if(suppressedEmails.has(email)||suppressedDomains.has(domain)){ item.suppressed=true; entry.found.push(item); continue; }
+      const ex=byEmail.get(email);
+      if(ex){ item.alreadySaved=true; item.saved=true;
+        if(signalId&&!ex.signal_id){ try{ await env.DB.prepare("UPDATE contacts SET signal_id=? WHERE id=? AND owner_id='owner'").bind(signalId,ex.id).run(); ex.signal_id=signalId; }catch{} }
+        entry.found.push(item); continue; }
+      const id='ct-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
+      const biz=domain.split('.')[0].replace(/[-_]/g,' ').replace(/\b\w/g,m=>m.toUpperCase());
+      try{
+        await env.DB.prepare("INSERT OR IGNORE INTO contacts(id,business,domain,email,source_url,found_at,opted_out,owner_id,signal_id) VALUES(?,?,?,?,?,?,0,'owner',?)")
+          .bind(id,biz,domain,email,sourceUrl,now(),signalId||null).run();
+      }catch(e){ // pre-0004 DB without signal_id
+        await env.DB.prepare("INSERT OR IGNORE INTO contacts(id,business,domain,email,source_url,found_at,opted_out,owner_id) VALUES(?,?,?,?,?,?,0,'owner')")
+          .bind(id,biz,domain,email,sourceUrl,now()).run();
+      }
+      byEmail.set(email,{id,email,domain,signal_id:signalId||null,opted_out:0});
+      item.saved=true; entry.found.push(item);
+    }
+    entry.status=entry.found.length?'found':(stopped||entry.errors.length?'error':'none');
+  }
+  const found=results.flatMap(r=>r.found.map(f=>({site:r.site,...f})));
+  return {ok:true,results,found,
+    blocked:results.filter(r=>r.blocked).map(r=>({url:r.url,reason:r.blocked})),
+    errors:results.flatMap(r=>r.errors.map(e=>({url:r.url,error:e}))),
+    totals:{sites:results.length,found:found.length,saved:found.filter(f=>f.saved&&!f.alreadySaved).length,
+      alreadySaved:found.filter(f=>f.alreadySaved).length,suppressed:found.filter(f=>f.suppressed).length,
+      blocked:results.filter(r=>r.blocked).length,errors:results.reduce((n,r)=>n+r.errors.length,0)}};
+}
+const finderHits=new Map();
+function finderLimited(ip){ const t=Date.now(); const r=(finderHits.get(ip)||[]).filter(x=>t-x<60000); r.push(t); finderHits.set(ip,r); return r.length>20; }
+
 async function handle(req,env){
     const url=new URL(req.url); const path=url.pathname;
     try{
@@ -208,10 +428,21 @@ async function handle(req,env){
           if(r.conflict) return json({ok:false,error:'conflict: signal changed in another session',current:r.current},409);
           return json({ok:true,changed:r.changed});
         }
+        if(path==='/api/contact-finder'){
+          const urls=Array.isArray(body.urls)?body.urls.map(x=>String(x).trim()).filter(Boolean):[];
+          if(!urls.length) return json({error:'urls array required (1 to 5 business website URLs)'},400);
+          if(urls.length>5) return json({error:'maximum 5 URLs per run'},400);
+          if(finderLimited(req.headers.get('cf-connecting-ip')||'local')) return json({error:'too many contact finder runs, wait a minute'},429);
+          const signalId=typeof body.signalId==='string'&&body.signalId?body.signalId.slice(0,80):null;
+          return json(await runContactFinder(env,urls,fetch,signalId));
+        }
         if(path==='/api/contacts'){
           const domain=String(body.domain||'').toLowerCase().replace(/^www\./,'');
           if(!body.email||!body.sourceUrl||!domain) return json({error:'email, domain and sourceUrl required'},400);
-          if(BLOCKED.some(d=>domain===d||domain.endsWith('.'+d))) return json({error:'marketplace domain blocked'},403);
+          if(BLOCKED.some(d=>domain===d||domain.endsWith('.'+d))) return json({error:'marketplace/social domain blocked'},403);
+          if(isJunkEmail(body.email)) return json({error:'junk/placeholder email rejected'},400);
+          const sup=await env.DB.prepare("SELECT id FROM contacts WHERE owner_id='owner' AND opted_out=1 AND (lower(email)=lower(?) OR lower(domain)=?)").bind(body.email,domain).first();
+          if(sup) return json({error:'contact is on the opt-out / suppression list'},403);
           const id='ct-'+Date.now().toString(36);
           await env.DB.prepare("INSERT OR IGNORE INTO contacts(id,business,domain,email,source_url,found_at,opted_out,owner_id) VALUES(?,?,?,?,?,?,0,'owner')")
             .bind(id,body.business||domain,domain,body.email,body.sourceUrl,now()).run();

@@ -9,7 +9,9 @@
     "db:migrate:remote": "wrangler d1 migrations apply signaldesk-db --remote",
     "db:migrate:local": "wrangler d1 migrations apply signaldesk-db --local",
     "secret:bot": "wrangler secret put BOT_TOKEN",
-    "test": "node --test test/worker.test.mjs"
+    "test": "node --test test/*.test.mjs"
   },
-  "devDependencies": { "wrangler": "^4.0.0" }
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
 }

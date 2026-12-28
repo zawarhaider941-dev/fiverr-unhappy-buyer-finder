@@ -1,9 +1,9 @@
 -- CommentRadar combined dashboard SQL: paste ALL of this into Cloudflare D1 Studio console for signaldesk-db and Run.
--- Fresh empty DB only. Includes schema (0001+0003 cookies/conflicts columns folded in) + seed: 7 real + 11 sample signals + 9 runs + 2 saved filters.
+-- Fresh empty DB only. Includes schema (0001+0003 cookies/conflicts+0004 contact finder columns folded in) + seed: 7 real + 11 sample signals + 9 runs + 2 saved filters.
 -- Safe to re-run: CREATE IF NOT EXISTS + INSERT OR IGNORE (seed rows only; existing ticks/notes untouched).
 CREATE TABLE IF NOT EXISTS signals(
  id TEXT PRIMARY KEY, signature TEXT NOT NULL, buyer_name TEXT NOT NULL, buyer_avatar_url TEXT,
- buyer_profile_url TEXT, category_id TEXT, subcategory TEXT, bot_category TEXT, seller_name TEXT NOT NULL,
+ buyer_profile_url TEXT, seller_profile_url TEXT, category_id TEXT, subcategory TEXT, bot_category TEXT, seller_name TEXT NOT NULL,
  gig_name TEXT, gig_url TEXT, price_text TEXT, price_value REAL, rating REAL, complaint_type TEXT,
  comment TEXT NOT NULL, commented_at TEXT, first_seen_at TEXT, repeat_evidence TEXT, score REAL,
  strength TEXT, status TEXT NOT NULL DEFAULT 'pending', is_new INTEGER NOT NULL DEFAULT 1,
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS signals(
  UNIQUE(signature,is_sample));
 CREATE INDEX IF NOT EXISTS idx_signals_status ON signals(status,is_sample);
 CREATE TABLE IF NOT EXISTS contacts(
- id TEXT PRIMARY KEY, business TEXT, domain TEXT, email TEXT UNIQUE, source_url TEXT, found_at TEXT, opted_out INTEGER DEFAULT 0, owner_id TEXT NOT NULL DEFAULT 'owner');
+ id TEXT PRIMARY KEY, business TEXT, domain TEXT, email TEXT UNIQUE, source_url TEXT, found_at TEXT, opted_out INTEGER DEFAULT 0, owner_id TEXT NOT NULL DEFAULT 'owner', signal_id TEXT);
 CREATE TABLE IF NOT EXISTS runs(
  id TEXT PRIMARY KEY, ran_at TEXT, status TEXT, categories_checked TEXT, new_signals INTEGER DEFAULT 0, note TEXT);
 CREATE TABLE IF NOT EXISTS saved_filters(
@@ -53,3 +53,9 @@ INSERT OR IGNORE INTO runs(id,ran_at,status,categories_checked,new_signals,note)
 INSERT OR IGNORE INTO runs(id,ran_at,status,categories_checked,new_signals,note) VALUES('botrun-9','2026-12-28T22:34:15','ok','inbox',0,'2026-12-28-video-editing-test.json: 6 reviews, 6 signals, 0 new, 6 already known');
 
 CREATE INDEX IF NOT EXISTS idx_signals_owner ON signals(owner_id,status,is_sample);
+
+-- 0004: public profile links + contact-to-lead link (safe on fresh DB; indexes only)
+CREATE INDEX IF NOT EXISTS idx_contacts_signal ON contacts(signal_id);
+CREATE INDEX IF NOT EXISTS idx_contacts_domain ON contacts(domain, opted_out);
+UPDATE signals SET seller_profile_url='https://www.fiverr.com/'||replace(seller_name,'@','')
+ WHERE (seller_profile_url IS NULL OR seller_profile_url='') AND seller_name IS NOT NULL AND seller_name NOT LIKE '% %';

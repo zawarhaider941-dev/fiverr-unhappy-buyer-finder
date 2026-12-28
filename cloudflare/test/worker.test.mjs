@@ -9,6 +9,7 @@ function makeEnv() {
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0003_cookies_conflicts.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0004_contact_finder.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(sql) {
       let args = [];
@@ -92,7 +93,7 @@ test('contacts: marketplace blocked, public business email saved', async () => {
   const env = makeEnv(); await login(env);
   let r = await worker.fetch(post('/api/contacts', { business: 'X', domain: 'fiverr.com', email: 'a@fiverr.com', sourceUrl: 'https://fiverr.com' }), env);
   assert.equal(r.status, 403);
-  r = await worker.fetch(post('/api/contacts', { business: 'Bakery', domain: 'bakery.example.com', email: 'info@bakery.example.com', sourceUrl: 'https://bakery.example.com/contact' }), env);
+  r = await worker.fetch(post('/api/contacts', { business: 'Bakery', domain: 'brightbakery.com', email: 'info@brightbakery.com', sourceUrl: 'https://brightbakery.com/contact' }), env);
   assert.equal(r.status, 200);
   const st = await (await worker.fetch(req('/api/state'), env)).json();
   assert.equal(st.contacts.length, 1);

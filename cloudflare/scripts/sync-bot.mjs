@@ -10,7 +10,8 @@ const signals = rows.map(r => ({
   buyer: r.buyer, seller: r.seller, comment: r.comment_excerpt, reviewDate: r.review_date,
   botCategory: r.category, gig: r.gig, gigUrl: r.gig_url, price: r.price, rating: r.rating,
   complaint: r.complaint_theme, repeatEvidence: r.repeat_evidence, score: r.score,
-  strength: r.strength, buyerAvatarUrl: r.buyer_avatar_url || null, source: 'bot-sync'
+  strength: r.strength, buyerAvatarUrl: r.buyer_avatar_url || null, buyerProfileUrl: r.buyer_profile_url || undefined,
+  sellerProfileUrl: r.seller_profile_url || undefined, source: 'bot-sync'
 }));
 const res = await fetch(url.replace(/\/$/, '') + '/api/signals', {
   method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },

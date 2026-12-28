@@ -42,13 +42,16 @@ Dedupe exact + fuzzy, tick kabhi reset nahi hota, unlimited leads.
 - `POST /api/signals` (bot token) · `POST /api/runs` (bot token)
 - `POST /api/tick` `/api/untick` `/api/bulk-tick` `/api/bulk-untick`
 - `POST /api/followup` `/api/note` `/api/lead-stage`
-- `POST /api/contacts` (public business email + source URL only; marketplace domains blocked)
+- `POST /api/contacts` (public business email + source URL only; marketplace/social domains blocked)
+- `POST /api/contact-finder` `{urls:[...max 5], signalId?}` Public Business Contact Finder: business's own site only (home, /contact, /contact-us), robots.txt respected, marketplace/social domains + private IPs blocked (SSRF guard), 8s timeout, 1MB cap, no guessing/deobfuscation, junk filtered, opt-out suppression checked, saved to contacts with source_url (+ signal_id link when signalId given). Returns per-site found/blocked/errors.
+- Bot sync signal fields include `buyerProfileUrl` / `sellerProfileUrl` (public Fiverr profile links; invalid values sanitized to the known username). Contact button on every lead card/detail shows public links only: buyer profile, seller profile, seller gig, saved public business contact + source, or "No public contact found" with a Find public contact button. No buyer email/phone harvesting, no pitch automation.
+- Migration `0004_contact_finder.sql`: `signals.seller_profile_url`, `contacts.signal_id` + profile backfill. Worker also runs pre-0004 (fallbacks), apply remote with `npm run db:migrate:remote`.
 - `POST /api/saved-filters` `/api/settings` `/api/sync` (UI bridge)
 
 ## Tests
 
 ```bash
-npm test   # 8 tests: seed counts, price ranges, token+dedupe+fuzzy+tick, bulk/followup, contacts block, health
+npm test   # 17 tests: seed, price, dedupe, contacts, security, contact finder (blocked/SSRF/fixture/junk/robots/suppression), profile urls
 ```
 
 ## Sach / limits
