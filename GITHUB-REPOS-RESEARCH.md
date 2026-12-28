@@ -1,13 +1,13 @@
-# SignalDesk — Best GitHub Repos Research (App / Bot / Agent)
+# CommentRadar — Best GitHub Repos Research (App / Bot / Agent)
 
 Date: 2026-12-28. Stars/license/activity verified from GitHub-indexed snapshots dated 2026-12-26 to 2026-12-28 (stars move daily; treat as snapshot, not exact live count). Only MIT/Apache-2.0/BSD permissive licenses recommended for integration. No robots/bot-check/CAPTCHA bypass tools, no email harvesting/guessing tools, no Fiverr ToS violation tools.
 
-## Top 10 overall (ranked by SignalDesk value, not stars)
+## Top 10 overall (ranked by CommentRadar value, not stars)
 
-| # | Repo | Stars (snapshot) | License | Language | Last activity | SignalDesk problem it solves | Effort | Risk |
+| # | Repo | Stars (snapshot) | License | Language | Last activity | CommentRadar problem it solves | Effort | Risk |
 |---|------|------------------|---------|----------|---------------|------------------------------|--------|------|
 | 1 | [TanStack/virtual](https://github.com/TanStack/virtual) | 7,274 (2026-12-27) | MIT | TypeScript | Push 2026-12-23 | Unlimited leads: pending list renders only visible cards, 10,000+ signals stay smooth at 60fps, UI design unchanged (headless) | Medium | Low. Variable card heights need measurement care |
-| 2 | [GoogleChrome/workbox](https://github.com/GoogleChrome/workbox) | 13,093 (2026-12-27) | MIT | JavaScript | Push 2026-12-24 | PWA install + offline: SignalDesk installs on phone home screen, last pending list readable offline, syncs when back online | Medium | Low. Service worker caching must never serve stale pending as fresh; label cache date |
+| 2 | [GoogleChrome/workbox](https://github.com/GoogleChrome/workbox) | 13,093 (2026-12-27) | MIT | JavaScript | Push 2026-12-24 | PWA install + offline: CommentRadar installs on phone home screen, last pending list readable offline, syncs when back online | Medium | Low. Service worker caching must never serve stale pending as fresh; label cache date |
 | 3 | [rapidfuzz/RapidFuzz](https://github.com/rapidfuzz/RapidFuzz) | 4,270 (2026-12-27) | MIT | Python | Push 2026-12-27 | Fuzzy dedupe in bot: same buyer/seller/comment with slight text/date differences caught before duplicate pending cards | Small | Low. Threshold tuning needed; never auto-merge above-review matches blindly, log merges |
 | 4 | [GoogleChromeLabs/bubblewrap](https://github.com/GoogleChromeLabs/bubblewrap) | 3,218 (2026-12-27) | Apache-2.0 | TypeScript | Push 2026-12-24 | APK: wraps the PWA as Trusted Web Activity Android app, live data from backend, no UI rewrite | Medium | Medium. Needs public HTTPS PWA + digital asset links; Play Store account is paid, sideload APK is free |
 | 5 | [scrapy/protego](https://github.com/scrapy/protego) | 101 (2026-12-01 update) | BSD-3-Clause | Python | Updated 2026-12-01 | Correct robots.txt parsing (modern conventions, longest-match) for bot + contact finder; stronger compliance proof than hand-rolled parser | Small | Low. Small repo but it is Scrapy's own parser, ~7M downloads/month snapshot |
@@ -31,13 +31,13 @@ Date: 2026-12-28. Stars/license/activity verified from GitHub-indexed snapshots 
 ## Flagged / do not integrate as-is
 
 - **browser-use/browser-use** — 124,539 stars snapshot, MIT, Python, push 2026-12-28. Flagged: current positioning is "stealth browser infrastructure" with CAPTCHA solving and residential proxies in its cloud. That conflicts with Zawar's rules (no bot-check/CAPTCHA bypass, no ban risk). Do not use stealth/CAPTCHA/proxy features. Local legitimate browser automation only if ever needed, with robots/ToS respected; not recommended now.
-- Any GPL/AGPL tool: none in top 10. If a future candidate is GPL/AGPL (e.g. some scraping/email tools), flag clearly and do not integrate into SignalDesk without Zawar's explicit decision.
+- Any GPL/AGPL tool: none in top 10. If a future candidate is GPL/AGPL (e.g. some scraping/email tools), flag clearly and do not integrate into CommentRadar without Zawar's explicit decision.
 - Email harvesting/guessing and Fiverr off-platform pitch tools: excluded by rule, none recommended.
 
 ## Recommended max 3 "kaam ka tool" to add now
 
 1. **TanStack Virtual** — feature: unlimited pending leads scroll smoothly (only visible cards render). Directly serves Zawar's "unlimited leads" order. UI design unchanged because it is headless.
-2. **Workbox (PWA)** — feature: install SignalDesk on phone + offline pending list. This is also the required first step before Bubblewrap APK, matching Zawar's order: app 100% working, then APK.
+2. **Workbox (PWA)** — feature: install CommentRadar on phone + offline pending list. This is also the required first step before Bubblewrap APK, matching Zawar's order: app 100% working, then APK.
 3. **RapidFuzz** — feature: fuzzy duplicate detection in bot before signals reach app, so unlimited leads do not become unlimited duplicates. Small effort, MIT, Python fits finder.py.
 
 Next after those: Protego for robots.txt correctness (small), then Bubblewrap for APK once PWA is live on public HTTPS.

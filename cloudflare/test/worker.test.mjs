@@ -20,10 +20,10 @@ function makeEnv() {
       return stmt;
     },
   };
-  return { DB, BOT_TOKEN: 'test-token', APP_PASSWORD: 'test-pass-123', SESSION_SECRET: 'test-session-secret', ASSETS: { fetch: async () => new Response('<html>SignalDesk</html>', { headers: { 'content-type': 'text/html' } }) } };
+  return { DB, BOT_TOKEN: 'test-token', APP_PASSWORD: 'test-pass-123', SESSION_SECRET: 'test-session-secret', ASSETS: { fetch: async () => new Response('<html>CommentRadar</html>', { headers: { 'content-type': 'text/html' } }) } };
 }
 let COOKIE='';
-const req = (path, opts = {}) => new Request('https://signaldesk.example' + path, {...opts, headers:{...(opts.headers||{}), ...(COOKIE?{cookie:COOKIE}:{})}});
+const req = (path, opts = {}) => new Request('https://commentradar.example' + path, {...opts, headers:{...(opts.headers||{}), ...(COOKIE?{cookie:COOKIE}:{})}});
 const post = (path, body, token) => req(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
 async function login(env){ COOKIE=''; const r=await worker.fetch(post('/api/login',{password:'test-pass-123'}),env); assert.equal(r.status,200); COOKIE=(r.headers.get('set-cookie')||'').split(';')[0]; assert.match(COOKIE,/^sd_session=/); return r; }
 
@@ -99,7 +99,7 @@ test('similarity + health + UI asset fallthrough', async () => {
   const env = makeEnv(); await login(env);
   assert.equal((await (await worker.fetch(req('/api/health'), env)).json()).ok, true);
   const ui = await worker.fetch(req('/'), env);
-  assert.match(await ui.text(), /SignalDesk/);
+  assert.match(await ui.text(), /CommentRadar/);
 });
 
 test('security: unauth 401, wrong password, headers, bot token still works', async () => {

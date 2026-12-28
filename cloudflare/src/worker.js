@@ -1,4 +1,4 @@
-// SignalDesk Cloudflare Worker — free tier. UI static assets + JSON API + D1.
+// CommentRadar Cloudflare Worker — free tier. UI static assets + JSON API + D1.
 const BLOCKED = ['fiverr.com','upwork.com','freelancer.com','peopleperhour.com','guru.com','linkedin.com','facebook.com','instagram.com','x.com','twitter.com','toptal.com','99designs.com','kwork.com'];
 const CAT_MAP = {
   'seo':['digital-marketing','SEO'],'local-seo':['digital-marketing','Local SEO'],
@@ -144,7 +144,7 @@ async function handle(req,env){
         if(!(await sessionOk(req,env))) return json({error:'login required'},401);
       }
 
-      if(path==='/api/health') return json({ok:true,service:'signaldesk',time:now()});
+      if(path==='/api/health') return json({ok:true,service:'commentradar',time:now()});
       if(path==='/api/state'&&req.method==='GET'){ const st=await getState(env); return json({...st,stats:statsOf(st)}); }
       if(path==='/api/stats'&&req.method==='GET'){ return json(statsOf(await getState(env))); }
       if(path==='/api/signals'&&req.method==='POST'){

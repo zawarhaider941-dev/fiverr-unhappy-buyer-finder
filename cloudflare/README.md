@@ -1,6 +1,8 @@
-# SignalDesk on Cloudflare (free tier, phone-ready)
+# CommentRadar on Cloudflare (free tier, phone-ready)
 
-Working public app: Zawar's exact SignalDesk UI + Cloudflare Worker API + D1 database.
+Renamed from SignalDesk on 2026-12-28 (Zawar decision). New Worker URL: https://commentradar.zawarhaider941.workers.dev — the old signaldesk Worker/URL may remain until deleted in the Cloudflare dashboard. D1 database name stays `signaldesk-db` (existing database, same ID).
+
+Working public app: Zawar's exact CommentRadar UI + Cloudflare Worker API + D1 database.
 Live leads, tick save, bulk tick, follow-up, notes, lead stage, seller watchlist,
 price calculator, saved filters, contacts, stats, activity. PWA install on phone.
 
@@ -17,16 +19,16 @@ npx wrangler secret put BOT_TOKEN   # paste a long random token; keep it private
 npm run deploy
 ```
 
-Expected URL format: `https://signaldesk.<your-subdomain>.workers.dev`
+Expected URL format: `https://commentradar.zawarhaider941.workers.dev`
 (first deploy may ask to register a workers.dev subdomain — pick any available name.)
 
 Phone: open the URL in Chrome → menu → **Add to Home screen / Install app**.
-SignalDesk icon ban jayega, app ki tarah chalega.
+CommentRadar icon ban jayega, app ki tarah chalega.
 
 ## Bot sync (live leads)
 
 ```bash
-SIGNALDESK_URL=https://signaldesk.<subdomain>.workers.dev BOT_TOKEN=<same token> node scripts/sync-bot.mjs
+COMMENTRADAR_URL=https://commentradar.zawarhaider941.workers.dev BOT_TOKEN=<same token> node scripts/sync-bot.mjs
 ```
 
 Or POST directly: `POST /api/signals` with `Authorization: Bearer <BOT_TOKEN>`,

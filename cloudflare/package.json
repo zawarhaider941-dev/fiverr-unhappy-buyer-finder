@@ -1,5 +1,5 @@
 {
-  "name": "signaldesk-cloudflare",
+  "name": "commentradar-cloudflare",
   "private": true,
   "type": "module",
   "scripts": {

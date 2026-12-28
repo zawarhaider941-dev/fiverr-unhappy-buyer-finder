@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>SignalDesk — 3D Buyer Signal Tracker</title>
+  <title>CommentRadar — Buyer Comment Lead Tracker</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
@@ -1446,7 +1446,7 @@
 </head>
 <body class="bg-obsidian text-white min-h-screen">
   <!-- App Starting Animation / Logo-Only Loader (No Glow, No Progress Bar) -->
-  <div id="splash-screen" aria-label="SignalDesk">
+  <div id="splash-screen" aria-label="CommentRadar">
     <div class="splash-logo-loader">
       <svg class="splash-logo-svg" viewBox="0 0 64 64" fill="none" aria-hidden="true">
         <circle class="splash-track" cx="32" cy="32" r="24" />
@@ -1473,7 +1473,7 @@
           </svg>
         </div>
         <div class="tablet-rail-label min-w-0">
-          <div class="font-display text-[17px] font-bold leading-tight text-white truncate">SIGNALDESK</div>
+          <div class="font-display text-[17px] font-bold leading-tight text-white truncate">COMMENTRADAR</div>
           <div id="sidebar-last-run" class="text-[11px] text-muted truncate tabular-nums">Last: —</div>
         </div>
       </div>
@@ -2251,7 +2251,7 @@
         document.getElementById('header-run-meta').innerHTML = `<div class="header-run-cell"><span class="header-run-k">Last Run</span><span class="header-run-v">${escapeHtml(lastRunText)}</span></div><span class="header-run-sep" aria-hidden="true"></span><div class="header-run-cell"><span class="header-run-k">Next Run</span><span class="header-run-v">${escapeHtml(formatDateTime(getNextRunTime()))}</span></div>`;
 
         const titles = { home:'Dashboard', pending:'Pending Signals', detail:'Signal Detail', categories:'Categories', done:'Done', contacts:'Contacts', stats:'Ratings & Stats', activity:'Activity', settings:'Settings' };
-        document.getElementById('page-title').textContent = titles[ui.view] || 'SignalDesk';
+        document.getElementById('page-title').textContent = titles[ui.view] || 'CommentRadar';
         const backBtn = document.getElementById('mobile-back-btn');
         if (ui.view === 'detail') { backBtn.classList.remove('hidden'); backBtn.classList.add('flex'); } else { backBtn.classList.add('hidden'); backBtn.classList.remove('flex'); }
 
@@ -3553,9 +3553,9 @@
         const clearSub = document.getElementById('clear-sub-filter'); if (clearSub) clearSub.addEventListener('click', () => { ui.pendingFilters.subcategory = 'all'; render(true); });
         const resetF = document.getElementById('reset-pending-filters'); if (resetF) resetF.addEventListener('click', () => { ui.pendingFilters = { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest' }; render(true); });
 
-        const ep = document.getElementById('export-pending-csv'); if (ep) ep.addEventListener('click', () => exportCsv('signaldesk-pending.csv', ['Buyer','Category','Subcategory','Seller','Rating','Price','Score','Profile','Email','Comment'], getFilteredPending().map(s => [s.buyerName,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
-        const ed = document.getElementById('export-done-csv'); if (ed) ed.addEventListener('click', () => exportCsv('signaldesk-done.csv', ['Buyer','Category','Seller','DoneAt','Note'], getAllSignals().filter(s => s.status === 'done').map(s => [s.buyerName,getCategoryName(s.categoryId),s.sellerName,s.doneAt,s.note || ''])));
-        const ec = document.getElementById('export-contacts-csv'); if (ec) ec.addEventListener('click', () => exportCsv('signaldesk-contacts.csv', ['Business','Email','Source','FoundAt','OptedOut'], getAllContacts().map(c => [c.business,c.email,c.sourceUrl,c.foundAt,c.optedOut?'Yes':'No'])));
+        const ep = document.getElementById('export-pending-csv'); if (ep) ep.addEventListener('click', () => exportCsv('commentradar-pending.csv', ['Buyer','Category','Subcategory','Seller','Rating','Price','Score','Profile','Email','Comment'], getFilteredPending().map(s => [s.buyerName,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
+        const ed = document.getElementById('export-done-csv'); if (ed) ed.addEventListener('click', () => exportCsv('commentradar-done.csv', ['Buyer','Category','Seller','DoneAt','Note'], getAllSignals().filter(s => s.status === 'done').map(s => [s.buyerName,getCategoryName(s.categoryId),s.sellerName,s.doneAt,s.note || ''])));
+        const ec = document.getElementById('export-contacts-csv'); if (ec) ec.addEventListener('click', () => exportCsv('commentradar-contacts.csv', ['Business','Email','Source','FoundAt','OptedOut'], getAllContacts().map(c => [c.business,c.email,c.sourceUrl,c.foundAt,c.optedOut?'Yes':'No'])));
 
         const dBack = document.getElementById('detail-back-btn'); if (dBack) dBack.addEventListener('click', () => navigate(ui.previousView || 'pending'));
         const cSearch = document.getElementById('cat-search'); if (cSearch) cSearch.addEventListener('input', e => { ui.categorySearch = e.target.value; const pos = e.target.selectionStart; render(true); const n = document.getElementById('cat-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } });
@@ -3586,7 +3586,7 @@
           render(true);
           showToast('Saved filter: ' + name);
         });
-        const ej = document.getElementById('export-full-json-btn'); if (ej) ej.addEventListener('click', () => { const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'signaldesk-backup.json'; a.click(); URL.revokeObjectURL(url); showToast('Exported signaldesk-backup.json'); });
+        const ej = document.getElementById('export-full-json-btn'); if (ej) ej.addEventListener('click', () => { const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'commentradar-backup.json'; a.click(); URL.revokeObjectURL(url); showToast('Exported commentradar-backup.json'); });
         const ss = document.getElementById('settings-save-btn'); if (ss) ss.addEventListener('click', () => { state.settings = JSON.parse(JSON.stringify(settingsDraft)); saveState(); render(true); showToast('Settings saved'); });
       }
 

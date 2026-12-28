@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// Sync bot SQLite pending signals to deployed SignalDesk Worker.
-// Usage: SIGNALDESK_URL=https://signaldesk.<subdomain>.workers.dev BOT_TOKEN=... node scripts/sync-bot.mjs
+// Sync bot SQLite pending signals to deployed CommentRadar Worker.
+// Usage: COMMENTRADAR_URL=https://commentradar.<subdomain>.workers.dev BOT_TOKEN=... node scripts/sync-bot.mjs
 import { DatabaseSync } from 'node:sqlite';
-const url = process.env.SIGNALDESK_URL, token = process.env.BOT_TOKEN;
-if (!url || !token) { console.error('Set SIGNALDESK_URL and BOT_TOKEN'); process.exit(1); }
+const url = process.env.COMMENTRADAR_URL || process.env.SIGNALDESK_URL || 'https://commentradar.zawarhaider941.workers.dev', token = process.env.BOT_TOKEN;
+if (!token) { console.error('Set BOT_TOKEN'); process.exit(1); }
 const db = new DatabaseSync(new URL('../../data/finder.db', import.meta.url).pathname, { readOnly: true });
 const rows = db.prepare('SELECT * FROM signals WHERE is_sample=0').all();
 const signals = rows.map(r => ({
