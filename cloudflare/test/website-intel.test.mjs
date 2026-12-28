@@ -115,24 +115,41 @@ test('robots.txt disallow and opted-out business domains are respected',async()=
   assert.equal(fetchFn.calls.length,0);
 });
 
-test('API route requires CSRF and returns the saved Website Intelligence report',async()=>{
+test('API route enforces CSRF and serves the saved Website Intelligence report',async()=>{
   const {env}=makeEnv();
   let r=await worker.fetch(new Request('https://commentradar.example/api/state'),env);
   const sc=r.headers.get('set-cookie')||'';
   const cookie=sc.split(',').map(x=>x.split(';')[0].trim()).filter(x=>x.startsWith('cr_')).join('; ');
   const csrf=(sc.match(/cr_csrf=([^;,]+)/)||[])[1];
-  const post=()=>worker.fetch(new Request('https://commentradar.example/api/website-intel',{
-    method:'POST',headers:{'content-type':'application/json',cookie,'x-csrf-token':csrf},
-    body:JSON.stringify({url:'https://api-bakery.com'})
-  }),env);
-  const routes={
-    'https://api-bakery.com/robots.txt':new Response('User-agent: *\nAllow: /',{headers:{'content-type':'text/plain'}}),
-    'https://api-bakery.com/':html('<title>API Bakery</title><a href="tel:+44 1234 567890">Call</a>')
-  };
-  // Route fetch is wired to the platform fetch function, so this test covers CSRF and schema output separately.
   r=await worker.fetch(new Request('https://commentradar.example/api/website-intel',{
     method:'POST',headers:{'content-type':'application/json',cookie},
     body:JSON.stringify({url:'https://api-bakery.com'})
   }),env);
   assert.equal(r.status,403);
+
+  const originalFetch=globalThis.fetch;
+  const routes={
+    'https://api-bakery.com/robots.txt':new Response('User-agent: *\nAllow: /',{headers:{'content-type':'text/plain'}}),
+    'https://api-bakery.com/':html('<title>API Bakery</title><a href="tel:+44 1234 567890">Call</a>')
+  };
+  globalThis.fetch=async url=>{
+    const found=routes[String(url)];
+    return found ? found.clone() : new Response('not found',{status:404,headers:{'content-type':'text/plain'}});
+  };
+  try{
+    r=await worker.fetch(new Request('https://commentradar.example/api/website-intel',{
+      method:'POST',headers:{'content-type':'application/json',cookie,'x-csrf-token':csrf},
+      body:JSON.stringify({url:'https://api-bakery.com'})
+    }),env);
+    assert.equal(r.status,200);
+    const data=await r.json();
+    assert.equal(data.ok,true);
+    assert.equal(data.intel.domain,'api-bakery.com');
+    assert.equal(data.intel.phoneNumbers.length,1);
+    const state=await (await worker.fetch(new Request('https://commentradar.example/api/state',{headers:{cookie}}),env)).json();
+    assert.equal(state.websiteIntel.length,1);
+    assert.equal(state.websiteIntel[0].domain,'api-bakery.com');
+  }finally{
+    globalThis.fetch=originalFetch;
+  }
 });
