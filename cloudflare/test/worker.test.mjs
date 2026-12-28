@@ -21,17 +21,16 @@ function makeEnv() {
       return stmt;
     },
   };
-  return { DB, BOT_TOKEN: 'test-token', APP_PASSWORD: 'test-pass-123', SESSION_SECRET: 'test-session-secret', ASSETS: { fetch: async () => new Response('<html>CommentRadar</html>', { headers: { 'content-type': 'text/html' } }) } };
+  return { DB, BOT_TOKEN: 'test-token', ASSETS: { fetch: async () => new Response('<html>CommentRadar</html>', { headers: { 'content-type': 'text/html' } }) } };
 }
 let COOKIE=''; let CSRF='';
 const req = (path, opts = {}) => new Request('https://commentradar.example' + path, {...opts, headers:{...(opts.headers||{}), ...(COOKIE?{cookie:COOKIE}:{})}});
 const post = (path, body, token) => req(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(CSRF?{'x-csrf-token':CSRF}:{}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
-async function login(env){ COOKIE=''; CSRF=''; const r=await worker.fetch(post('/api/login',{password:'test-pass-123'}),env); assert.equal(r.status,200);
+async function login(env){ COOKIE=''; CSRF=''; const r=await worker.fetch(req('/api/state'),env); assert.equal(r.status,200);
   const sc=r.headers.get('set-cookie')||'';
   COOKIE=[...sc.matchAll(/(cr_session=[^;,]+|cr_csrf=[^;,]+)/g)].map(m=>m[1]).join('; ');
   CSRF=(sc.match(/cr_csrf=([^;,]+)/)||[])[1]||'';
-  assert.match(COOKIE,/cr_session=owner\./); assert.ok(CSRF); return r; }
-
+  assert.match(COOKIE,/cr_session=anon\./); assert.ok(CSRF); return r; }
 test('seed: 7 real pending + 11 sample labelled', async () => {
   const env = makeEnv(); await login(env);
   const st = await (await worker.fetch(req('/api/state'), env)).json();
@@ -107,21 +106,21 @@ test('similarity + health + UI asset fallthrough', async () => {
   assert.match(await ui.text(), /CommentRadar/);
 });
 
-test('security: unauth 401, wrong password, headers, bot token still works', async () => {
-  const env = makeEnv(); COOKIE='';
+test('security: no password, open dashboard, headers, bot token still required', async () => {
+  const env = makeEnv(); COOKIE=''; CSRF='';
   let r = await worker.fetch(req('/api/state'), env);
-  assert.equal(r.status, 401);
+  assert.equal(r.status, 200);
+  const st = await r.json(); assert.equal(st.stats.pending, 7);
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.match(r.headers.get('content-security-policy')||'', /frame-ancestors 'none'/);
-  r = await worker.fetch(post('/api/login', {password:'wrong'}), env);
-  assert.equal(r.status, 401);
-  r = await login(env);
-  assert.match(r.headers.get('set-cookie')||'', /cr_session=[^;]+; HttpOnly; Secure; SameSite=Lax/);
+  assert.match(r.headers.get('set-cookie')||'', /cr_session=anon\.[^;]+; HttpOnly; Secure; SameSite=Lax/);
   assert.match(r.headers.get('set-cookie')||'', /cr_csrf=[^;]+; Secure; SameSite=Lax/);
-  r = await worker.fetch(req('/api/state'), env);
-  assert.equal(r.status, 200);
-  COOKIE='';
+  r = await worker.fetch(req('/api/me'), env);
+  assert.equal(r.status, 200); assert.equal((await r.json()).anonymous, true);
+  // bot sync still token-gated
+  r = await worker.fetch(post('/api/signals', {signals:[{buyer:'x',seller:'s',comment:'late'}]}), env);
+  assert.equal(r.status, 401);
   r = await worker.fetch(post('/api/signals', {signals:[{buyer:'botbuyer',seller:'s1',comment:'late again second order'}]}, 'test-token'), env);
   assert.equal(r.status, 200);
   r = await worker.fetch(req('/api/health'), env);

@@ -16,6 +16,7 @@ npx wrangler d1 create signaldesk-db
 # copy the database_id it prints into wrangler.toml (replace REPLACE_WITH_D1_DATABASE_ID)
 npm run db:migrate:remote     # schema + seed: 7 real pending + 11 labelled sample + 9 runs
 npx wrangler secret put BOT_TOKEN   # paste a long random token; keep it private, bot sync uses it
+# No APP_PASSWORD / SESSION_SECRET needed: app opens directly, no password gate (Zawar order 2026-12-28).
 npm run deploy
 ```
 
@@ -47,7 +48,7 @@ Dedupe exact + fuzzy, tick kabhi reset nahi hota, unlimited leads.
 ## Tests
 
 ```bash
-npm test   # 6 tests: seed counts, price ranges, token+dedupe+fuzzy+tick, bulk/followup, contacts block, health
+npm test   # 8 tests: seed counts, price ranges, token+dedupe+fuzzy+tick, bulk/followup, contacts block, health
 ```
 
 ## Sach / limits
@@ -60,8 +61,8 @@ npm test   # 6 tests: seed counts, price ranges, token+dedupe+fuzzy+tick, bulk/f
 - Price range `$200-$400` waisa hi dikhta hai, `$200,400` nahi banta.
 
 ## Cookies, CSRF, data conflicts
-- `cr_session`: signed owner session cookie, HttpOnly + Secure + SameSite=Lax, 30 days. Old `sd_session` accepted until expiry.
-- `cr_csrf`: double-submit CSRF token cookie (Secure + SameSite=Lax); state-changing session API calls must send `x-csrf-token`. Bot-token routes exempt. Cross-origin requests blocked.
+- No password gate: dashboard opens directly. `cr_session`: anonymous session cookie, HttpOnly + Secure + SameSite=Lax, 30 days.
+- `cr_csrf`: double-submit CSRF token cookie (Secure + SameSite=Lax); state-changing API calls must send `x-csrf-token`. Bot-token routes exempt. Cross-origin requests blocked.
 - `cr_prefs`: non-sensitive preferences only (theme, accent, view, filters), Secure + SameSite=Lax, 1 year. No password/token/lead data in prefs.
 - `cr_consent`: cookie notice acknowledgement, 1 year. No tracking cookies.
 - Data isolation: signals/contacts/saved filters keyed by `owner_id`, settings key `app:owner`.

@@ -23,16 +23,12 @@ function cookieVal(req,name){ const c=req.headers.get('cookie')||''; for(const p
 const OWNER='owner';
 function randToken(n=24){ const a=new Uint8Array(n); crypto.getRandomValues(a); return btoa(String.fromCharCode(...a)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
 async function sessionInfo(req,env){
-  if(!env.SESSION_SECRET) return null;
   const tok=cookieVal(req,'cr_session');
-  if(tok){ const [owner,sid,exp,sig]=tok.split('.');
+  if(tok&&tok.startsWith('anon.')&&tok.length>10) return {owner:OWNER,sessionId:tok.slice(5,20),anonymous:true};
+  if(env.SESSION_SECRET&&tok){ const [owner,sid,exp,sig]=tok.split('.');
     if(owner===OWNER&&sid&&exp&&sig&&Number(exp)>=Date.now()&&await safeEqual(sig,await hmac(env.SESSION_SECRET,owner+'.'+sid+'.'+exp))) return {owner,sessionId:sid}; }
-  const old=cookieVal(req,'sd_session'); // pre-rename cookie, accepted until it expires
-  if(old){ const [exp,sig]=old.split('.');
-    if(exp&&sig&&Number(exp)>=Date.now()&&await safeEqual(sig,await hmac(env.SESSION_SECRET,'owner.'+exp))) return {owner:OWNER,sessionId:'legacy'}; }
-  return null;
+  return {owner:OWNER,sessionId:'anonymous',anonymous:true};
 }
-async function sessionOk(req,env){ return !!(await sessionInfo(req,env)); }
 function csrfOk(req){
   const c=cookieVal(req,'cr_csrf'); const h=req.headers.get('x-csrf-token');
   return !!c&&!!h&&c===h;
@@ -48,9 +44,15 @@ function prefsFromCookie(req){
     return out;
   }catch{ return null; }
 }
-const loginFails=new Map();
-function loginBlocked(ip){ const r=loginFails.get(ip); return r && r.lockUntil>Date.now(); }
-function loginFail(ip){ const r=loginFails.get(ip)||{n:0,lockUntil:0}; r.n++; if(r.n>=5){r.lockUntil=Date.now()+15*60*1000; r.n=0;} loginFails.set(ip,r); }
+// No password gate (Zawar order 2026-12-28): anonymous session + CSRF cookies only.
+const writeHits=new Map();
+function writeLimited(ip){ const t=Date.now(); const r=(writeHits.get(ip)||[]).filter(x=>t-x<60000); r.push(t); writeHits.set(ip,r); return r.length>120; }
+function anonCookies(req){
+  const out=[];
+  if(!cookieVal(req,'cr_session')) out.push('cr_session=anon.'+randToken(18)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000');
+  if(!cookieVal(req,'cr_csrf')) out.push('cr_csrf='+randToken(24)+'; Secure; SameSite=Lax; Path=/; Max-Age=2592000');
+  return out;
+}
 
 export function parsePrice(p){
   if(p==null||p==='') return {text:null,value:null};
@@ -160,37 +162,13 @@ async function handle(req,env){
     try{
       const origin=req.headers.get('origin');
       if(origin && origin!==url.origin) return json({error:'cross-origin blocked'},403);
-      if(path==='/api/login'&&req.method==='POST'){
-        const ip=req.headers.get('cf-connecting-ip')||'local';
-        if(loginBlocked(ip)) return json({error:'too many attempts, try later'},429);
-        const body=await req.json().catch(()=>({}));
-        if(!env.APP_PASSWORD||!env.SESSION_SECRET) return json({error:'app password not configured'},503);
-        if(!(await safeEqual(body.password||'',env.APP_PASSWORD))){ loginFail(ip); return json({error:'wrong password'},401); }
-        loginFails.delete(ip);
-        const exp=String(Date.now()+30*24*3600*1000); const sid=randToken(18);
-        const tok=OWNER+'.'+sid+'.'+exp+'.'+await hmac(env.SESSION_SECRET,OWNER+'.'+sid+'.'+exp);
-        const csrf=randToken(24);
-        const h=new Headers({'content-type':'application/json','cache-control':'no-store'});
-        h.append('set-cookie','cr_session='+tok+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=2592000');
-        h.append('set-cookie','cr_csrf='+csrf+'; Secure; SameSite=Lax; Path=/; Max-Age=2592000');
-        return new Response(JSON.stringify({ok:true}),{headers:h});
-      }
-      if(path==='/api/logout'&&req.method==='POST'){
-        const h=new Headers({'content-type':'application/json'});
-        h.append('set-cookie','cr_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
-        h.append('set-cookie','sd_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
-        h.append('set-cookie','cr_csrf=; Secure; SameSite=Lax; Path=/; Max-Age=0');
-        return new Response(JSON.stringify({ok:true}),{headers:h});
-      }
-      if(path==='/api/me'&&req.method==='GET'){
-        return (await sessionOk(req,env)) ? json({ok:true,owner:true}) : json({error:'login required'},401);
-      }
+      if(path==='/api/login'||path==='/api/logout') return json({ok:true,note:'no password: app opens directly'});
+      if(path==='/api/me'&&req.method==='GET') return json({ok:true,owner:true,anonymous:true});
       const botRoute=(path==='/api/signals'||path==='/api/runs')&&req.method==='POST';
-      if(path.startsWith('/api/')&&path!=='/api/health'&&!botRoute){
-        if(!(await sessionOk(req,env))) return json({error:'login required'},401);
-        if(req.method!=='GET'&&!csrfOk(req)) return json({error:'csrf token missing or invalid'},403);
+      if(path.startsWith('/api/')&&path!=='/api/health'&&!botRoute&&req.method!=='GET'){
+        if(writeLimited(req.headers.get('cf-connecting-ip')||'local')) return json({error:'too many requests'},429);
+        if(!csrfOk(req)) return json({error:'csrf token missing or invalid'},403);
       }
-
       if(path==='/api/health') return json({ok:true,service:'commentradar',time:now()});
       if(path==='/api/state'&&req.method==='GET'){ const st=await getState(env,req); return json({...st,stats:statsOf(st)}); }
       if(path==='/api/prefs'&&req.method==='GET'){ return json({ok:true,prefs:prefsFromCookie(req)}); }
@@ -276,4 +254,8 @@ async function handle(req,env){
       return json({error:'not found'},404);
     }catch(e){ return json({error:String(e&&e.message||e)},500); }
 }
-export default { async fetch(req,env){ return withSec(await handle(req,env)); } };
+export default { async fetch(req,env){ const res=withSec(await handle(req,env));
+  if(req.method==='GET'){ const extra=anonCookies(req);
+    if(extra.length){ const h=new Headers(res.headers); for(const c of extra) h.append('set-cookie',c);
+      return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h}); } }
+  return res; } };
