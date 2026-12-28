@@ -10,6 +10,12 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, asdict
 from datetime import date, datetime
 
+try:  # RapidFuzz (MIT) when installed; difflib fallback keeps zero-dep runs working.
+    from rapidfuzz import fuzz as _rf_fuzz
+except Exception:  # pragma: no cover - depends on environment
+    _rf_fuzz = None
+import difflib
+
 BASE = os.path.dirname(os.path.abspath(__file__))
 UA = "FiverrUnhappyBuyerFinder/1.0 (public review research; polite; contact: repo owner)"
 
@@ -38,15 +44,47 @@ class Review:
     date: str = ""
     text: str = ""
     gig_url: str = ""
+    buyer_avatar_url: str = ""  # real public PFP only; empty = NO DATA / initial avatar
 
 @dataclass
 class Signal:
     category: str; seller: str; gig: str; price: str; buyer: str
     rating: float; date: str; complaint_theme: str; repeat_evidence: str
     gig_url: str; strength: str; score: float; comment_excerpt: str = ""
+    buyer_avatar_url: str = ""
     def signature(self):
         raw = f"{self.category}|{self.seller}|{self.buyer}|{self.date}|{self.rating}"
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+def _norm_fuzzy(text):
+    return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", (text or "").lower())).strip()
+
+def fuzzy_ratio(a, b):
+    """0-100 comment similarity. RapidFuzz token-set ratio when available,
+    else difflib ratio + token overlap (same threshold semantics)."""
+    na, nb = _norm_fuzzy(a), _norm_fuzzy(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb:
+        return 100.0
+    if _rf_fuzz is not None:
+        return float(_rf_fuzz.token_set_ratio(na, nb))
+    ratio = difflib.SequenceMatcher(None, na, nb).ratio() * 100
+    ta, tb = set(na.split()), set(nb.split())
+    token = (len(ta & tb) / max(len(ta), len(tb))) * 100 if ta and tb else 0.0
+    return max(ratio, token)
+
+FUZZY_DUP_THRESHOLD = 92.0
+
+def is_fuzzy_duplicate(buyer, seller, comment, existing_rows):
+    """True when an existing row is the same buyer+seller with a
+    near-identical comment (re-scrape wording/punctuation drift)."""
+    for row in existing_rows:
+        if (row.get("buyer", "").lower() == (buyer or "").lower()
+                and row.get("seller", "").lower().lstrip("@") == (seller or "").lower().lstrip("@")
+                and fuzzy_ratio(row.get("comment_excerpt", ""), comment) >= FUZZY_DUP_THRESHOLD):
+            return True
+    return False
 
 def comment_excerpt(text, limit=280):
     """Short excerpt of the public review comment, whitespace normalised."""
@@ -115,14 +153,22 @@ def analyse(reviews, today=None):
             complaint_theme=complaint_theme(r.text, r.rating) or "mixed review",
             repeat_evidence="; ".join(strong + hint), gig_url=r.gig_url,
             strength=strength, score=score(r, len(strong), today),
-            comment_excerpt=comment_excerpt(r.text)))
-    # dedupe identical signals, keep highest score
+            comment_excerpt=comment_excerpt(r.text),
+            buyer_avatar_url=(r.buyer_avatar_url or "").strip()))
+    # dedupe identical signals, keep highest score; then fuzzy-dedupe
+    # same buyer+seller near-identical comments (RapidFuzz, threshold 92)
     best = {}
     for s in signals:
         k = s.signature()
         if k not in best or s.score > best[k].score:
             best[k] = s
-    return sorted(best.values(), key=lambda s: (s.category, -s.score))
+    kept = []
+    for s in sorted(best.values(), key=lambda x: -x.score):
+        rows = [{"buyer": k.buyer, "seller": k.seller,
+                 "comment_excerpt": k.comment_excerpt} for k in kept]
+        if not is_fuzzy_duplicate(s.buyer, s.seller, s.comment_excerpt, rows):
+            kept.append(s)
+    return sorted(kept, key=lambda s: (s.category, -s.score))
 
 # ---------- free database (SQLite, stdlib) ----------
 DEFAULT_DB = os.path.join(BASE, "data", "finder.db")
@@ -137,6 +183,7 @@ CREATE TABLE IF NOT EXISTS signals (
     score REAL, strength TEXT,
     first_seen TEXT, last_seen TEXT, source TEXT,
     is_sample INTEGER NOT NULL DEFAULT 0,
+    buyer_avatar_url TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     ticked_at TEXT,
     UNIQUE(signature, is_sample)
@@ -165,6 +212,8 @@ def connect_db(db_path=DEFAULT_DB):
         conn.execute("ALTER TABLE signals ADD COLUMN status TEXT NOT NULL DEFAULT 'pending'")
     if "ticked_at" not in cols:
         conn.execute("ALTER TABLE signals ADD COLUMN ticked_at TEXT")
+    if "buyer_avatar_url" not in cols:
+        conn.execute("ALTER TABLE signals ADD COLUMN buyer_avatar_url TEXT")
     conn.commit()
     return conn
 
@@ -176,23 +225,42 @@ def store_signals(conn, signals, source="input", is_sample=0):
     Returns (new_signals_list, updated_count)."""
     new, updated = [], 0
     now = _now()
+    existing = [dict(r) for r in conn.execute(
+        "SELECT buyer, seller, comment_excerpt FROM signals WHERE is_sample=?",
+        (int(is_sample),))]
     for s in signals:
+        if is_fuzzy_duplicate(s.buyer, s.seller, s.comment_excerpt, existing):
+            conn.execute(
+                "UPDATE signals SET last_seen=?, "
+                "buyer_avatar_url=CASE WHEN ?<>'' THEN ? ELSE buyer_avatar_url END "
+                "WHERE lower(buyer)=lower(?) "
+                "AND lower(seller)=lower(?) AND is_sample=?",
+                (now, s.buyer_avatar_url, s.buyer_avatar_url,
+                 s.buyer, s.seller, int(is_sample)))
+            updated += 1
+            continue
         cur = conn.execute(
             """INSERT OR IGNORE INTO signals
                (signature, category, seller, gig, price, buyer, rating,
                 review_date, complaint_theme, comment_excerpt, repeat_evidence,
-                gig_url, score, strength, first_seen, last_seen, source, is_sample)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                gig_url, score, strength, first_seen, last_seen, source, is_sample,
+                buyer_avatar_url)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (s.signature(), s.category, s.seller, s.gig, s.price, s.buyer,
              s.rating, s.date, s.complaint_theme, s.comment_excerpt,
              s.repeat_evidence, s.gig_url, s.score, s.strength,
-             now, now, source, int(is_sample)))
+             now, now, source, int(is_sample), s.buyer_avatar_url or None))
         if cur.rowcount:
             new.append(s)
+            existing.append({"buyer": s.buyer, "seller": s.seller,
+                             "comment_excerpt": s.comment_excerpt})
         else:
             conn.execute(
-                "UPDATE signals SET last_seen=? WHERE signature=? AND is_sample=?",
-                (now, s.signature(), int(is_sample)))
+                "UPDATE signals SET last_seen=?, "
+                "buyer_avatar_url=CASE WHEN ?<>'' THEN ? ELSE buyer_avatar_url END "
+                "WHERE signature=? AND is_sample=?",
+                (now, s.buyer_avatar_url, s.buyer_avatar_url,
+                 s.signature(), int(is_sample)))
             updated += 1
     conn.commit()
     return new, updated
@@ -234,6 +302,7 @@ def format_signal_detail(r):
         f"[{r['id']}] {_nd(r['category'])} | score {_nd(r['score'])} | {_nd(r['strength'])}"
         f" | status {_nd(r.get('status'))}" + (" | SAMPLE" if r.get("is_sample") else ""),
         f"    Buyer (kis ne): {_nd(r['buyer'])}",
+        f"    Buyer PFP: {_nd(r.get('buyer_avatar_url'))}",
         f"    Comment (kya kaha): {_nd(r['comment_excerpt'])}",
         f"    Kab (review date): {_nd(r['review_date'])}",
         f"    Kisko (seller): {_nd(r['seller'])}",
@@ -365,7 +434,8 @@ def load_input(path):
             category=str(g("category")), seller=str(g("seller")), gig=str(g("gig", "gig_title")),
             price=str(g("price")), buyer=str(g("buyer", "buyer_username")), rating=rating,
             date=str(g("date", "review_date")), text=str(g("text", "review_text", "complaint")),
-            gig_url=str(g("gig_url", "url"))))
+            gig_url=str(g("gig_url", "url")),
+            buyer_avatar_url=str(g("buyer_avatar_url", "avatar_url", "buyer_pfp"))))
     return reviews
 
 # ---------- live public fetch (polite, signed out) ----------

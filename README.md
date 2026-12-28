@@ -130,3 +130,11 @@ opt-out list excluded. Results save into the same DB `contacts` table.
 ```bash
 python3 -m unittest discover tests -v
 ```
+
+## Deploy / GitHub Pages
+
+GitHub Pages serves `index.html` at the repo root as a **static UI preview**
+of SignalDesk. The live bot data and backend (pending/tick persistence,
+6-hourly auto research, unlimited leads) run in the Muse SignalDesk app;
+the static Pages copy uses its built-in sample/local data only and does not
+show live leads.

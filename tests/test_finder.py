@@ -227,5 +227,23 @@ class TestAllCategories(unittest.TestCase):
                      "wordpress"):
             self.assertIn(slug, finder.load_categories(slug))
 
+class TestBuyerAvatar(unittest.TestCase):
+    def test_avatar_stored_backfilled_and_shown(self):
+        conn = finder.connect_db(":memory:")
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(signals)")}
+        self.assertIn("buyer_avatar_url", cols)
+        sig = analyse([R(rating=2, text="slow, monthly subscription")], TODAY)
+        finder.store_signals(conn, sig, source="t")
+        row = finder.list_signals(conn, "pending")[0]
+        self.assertIn("Buyer PFP: NO DATA", finder.format_signal_detail(row))
+        # re-import with a real public PFP backfills without duplicating/resetting
+        sig2 = analyse([R(rating=2, text="slow, monthly subscription",
+                          buyer_avatar_url="https://fiverr-res.cloudinary.com/t_profile_original/profile/photos/1/original/x.jpg")], TODAY)
+        new, updated = finder.store_signals(conn, sig2, source="t2")
+        self.assertEqual((len(new), updated), (0, 1))
+        row = finder.list_signals(conn, "pending")[0]
+        self.assertIn("cloudinary.com", row["buyer_avatar_url"])
+        self.assertIn("Buyer PFP: https://", finder.format_signal_detail(row))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
