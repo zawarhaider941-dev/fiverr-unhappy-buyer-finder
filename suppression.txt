@@ -1,0 +1,7 @@
+# Suppression / opt-out list.
+# One entry per line: a full email OR a bare domain.
+# Anything listed here is EXCLUDED from results. Add anyone who asks
+# not to be contacted, immediately and permanently.
+# Example:
+# someone@business.com
+# business-that-opted-out.com

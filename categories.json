@@ -1,0 +1,956 @@
+{
+  "logo-design": {
+    "label": "Logo Design",
+    "query": "logo design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Logo Design"
+  },
+  "brand-identity": {
+    "label": "Brand Identity / Brand Style Guides",
+    "query": "brand identity design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Brand Identity / Brand Style Guides"
+  },
+  "web-design": {
+    "label": "Web Design",
+    "query": "website design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Web Design"
+  },
+  "app-design": {
+    "label": "App Design",
+    "query": "mobile app design ui ux",
+    "main_category": "Graphics & Design",
+    "subcategory": "App Design"
+  },
+  "ux-ui-design": {
+    "label": "UX/UI Design",
+    "query": "ux ui design",
+    "main_category": "Graphics & Design",
+    "subcategory": "UX/UI Design"
+  },
+  "illustration": {
+    "label": "Illustration",
+    "query": "illustration",
+    "main_category": "Graphics & Design",
+    "subcategory": "Illustration"
+  },
+  "print-design": {
+    "label": "Print Design",
+    "query": "print design flyer poster",
+    "main_category": "Graphics & Design",
+    "subcategory": "Print Design"
+  },
+  "packaging-design": {
+    "label": "Packaging Design",
+    "query": "packaging design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Packaging Design"
+  },
+  "social-media-design": {
+    "label": "Social Media Design",
+    "query": "social media design posts",
+    "main_category": "Graphics & Design",
+    "subcategory": "Social Media Design"
+  },
+  "presentation-design": {
+    "label": "Presentation Design",
+    "query": "presentation design pitch deck",
+    "main_category": "Graphics & Design",
+    "subcategory": "Presentation Design"
+  },
+  "infographics": {
+    "label": "Infographics",
+    "query": "infographic design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Infographics"
+  },
+  "book-cover-design": {
+    "label": "Book Cover Design",
+    "query": "book cover design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Book Cover Design"
+  },
+  "tshirt-design": {
+    "label": "T-Shirt Design",
+    "query": "t shirt design",
+    "main_category": "Graphics & Design",
+    "subcategory": "T-Shirt Design"
+  },
+  "business-cards": {
+    "label": "Business Cards & Stationery",
+    "query": "business card design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Business Cards & Stationery"
+  },
+  "banner-ads-design": {
+    "label": "Banner Ads",
+    "query": "banner ad design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Banner Ads"
+  },
+  "image-editing-design": {
+    "label": "Image Editing / Photoshop",
+    "query": "photoshop image editing",
+    "main_category": "Graphics & Design",
+    "subcategory": "Image Editing / Photoshop"
+  },
+  "3d-design": {
+    "label": "3D Design / Modeling",
+    "query": "3d modeling design",
+    "main_category": "Graphics & Design",
+    "subcategory": "3D Design / Modeling"
+  },
+  "architecture-design": {
+    "label": "Architecture & Interior Design",
+    "query": "architecture interior design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Architecture & Interior Design"
+  },
+  "fashion-design": {
+    "label": "Fashion Design",
+    "query": "fashion design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Fashion Design"
+  },
+  "game-art": {
+    "label": "Game Art",
+    "query": "game art design",
+    "main_category": "Graphics & Design",
+    "subcategory": "Game Art"
+  },
+  "seo": {
+    "label": "SEO",
+    "query": "seo service",
+    "main_category": "Digital Marketing",
+    "subcategory": "SEO"
+  },
+  "social-media-marketing": {
+    "label": "Social Media Marketing",
+    "query": "social media marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Social Media Marketing"
+  },
+  "content-marketing": {
+    "label": "Content Marketing",
+    "query": "content marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Content Marketing"
+  },
+  "email-marketing": {
+    "label": "Email Marketing",
+    "query": "email marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Email Marketing"
+  },
+  "ppc-advertising": {
+    "label": "PPC Advertising",
+    "query": "ppc advertising google ads",
+    "main_category": "Digital Marketing",
+    "subcategory": "PPC Advertising"
+  },
+  "affiliate-marketing": {
+    "label": "Affiliate Marketing",
+    "query": "affiliate marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Affiliate Marketing"
+  },
+  "influencer-marketing": {
+    "label": "Influencer Marketing",
+    "query": "influencer marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Influencer Marketing"
+  },
+  "video-marketing": {
+    "label": "Video Marketing",
+    "query": "video marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Video Marketing"
+  },
+  "ecommerce-marketing": {
+    "label": "E-Commerce Marketing",
+    "query": "ecommerce marketing shopify marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "E-Commerce Marketing"
+  },
+  "local-seo": {
+    "label": "Local SEO",
+    "query": "local seo google business profile",
+    "main_category": "Digital Marketing",
+    "subcategory": "Local SEO"
+  },
+  "link-building": {
+    "label": "Link Building",
+    "query": "link building backlinks",
+    "main_category": "Digital Marketing",
+    "subcategory": "Link Building"
+  },
+  "marketing-strategy": {
+    "label": "Marketing Strategy",
+    "query": "marketing strategy",
+    "main_category": "Digital Marketing",
+    "subcategory": "Marketing Strategy"
+  },
+  "web-analytics": {
+    "label": "Web Analytics",
+    "query": "web analytics google analytics",
+    "main_category": "Digital Marketing",
+    "subcategory": "Web Analytics"
+  },
+  "music-promotion": {
+    "label": "Music Promotion",
+    "query": "music promotion",
+    "main_category": "Digital Marketing",
+    "subcategory": "Music Promotion"
+  },
+  "book-marketing": {
+    "label": "Book & eBook Marketing",
+    "query": "book marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Book & eBook Marketing"
+  },
+  "podcast-marketing": {
+    "label": "Podcast Marketing",
+    "query": "podcast marketing",
+    "main_category": "Digital Marketing",
+    "subcategory": "Podcast Marketing"
+  },
+  "content-writing": {
+    "label": "Content Writing",
+    "query": "content writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Content Writing"
+  },
+  "articles-blog-posts": {
+    "label": "Articles & Blog Posts",
+    "query": "article blog writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Articles & Blog Posts"
+  },
+  "copywriting": {
+    "label": "Copywriting",
+    "query": "copywriting sales copy",
+    "main_category": "Writing & Translation",
+    "subcategory": "Copywriting"
+  },
+  "resume-writing": {
+    "label": "Resume Writing",
+    "query": "resume writing cv",
+    "main_category": "Writing & Translation",
+    "subcategory": "Resume Writing"
+  },
+  "translation": {
+    "label": "Translation",
+    "query": "translation service",
+    "main_category": "Writing & Translation",
+    "subcategory": "Translation"
+  },
+  "proofreading-editing": {
+    "label": "Proofreading & Editing",
+    "query": "proofreading editing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Proofreading & Editing"
+  },
+  "book-writing": {
+    "label": "Book & eBook Writing",
+    "query": "book ghostwriting",
+    "main_category": "Writing & Translation",
+    "subcategory": "Book & eBook Writing"
+  },
+  "technical-writing": {
+    "label": "Technical Writing",
+    "query": "technical writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Technical Writing"
+  },
+  "creative-writing": {
+    "label": "Creative Writing",
+    "query": "creative writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Creative Writing"
+  },
+  "product-descriptions": {
+    "label": "Product Descriptions",
+    "query": "product description writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Product Descriptions"
+  },
+  "grant-writing": {
+    "label": "Grant Writing",
+    "query": "grant writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Grant Writing"
+  },
+  "scriptwriting": {
+    "label": "Scriptwriting",
+    "query": "script writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Scriptwriting"
+  },
+  "cover-letters": {
+    "label": "Cover Letters",
+    "query": "cover letter writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "Cover Letters"
+  },
+  "linkedin-profiles": {
+    "label": "LinkedIn Profiles",
+    "query": "linkedin profile writing",
+    "main_category": "Writing & Translation",
+    "subcategory": "LinkedIn Profiles"
+  },
+  "video-editing": {
+    "label": "Video Editing",
+    "query": "video editing",
+    "main_category": "Video & Animation",
+    "subcategory": "Video Editing"
+  },
+  "animation": {
+    "label": "Animation",
+    "query": "2d animation",
+    "main_category": "Video & Animation",
+    "subcategory": "Animation"
+  },
+  "whiteboard-animation": {
+    "label": "Whiteboard Animation",
+    "query": "whiteboard animation",
+    "main_category": "Video & Animation",
+    "subcategory": "Whiteboard Animation"
+  },
+  "logo-animation": {
+    "label": "Logo Animation",
+    "query": "logo animation intro",
+    "main_category": "Video & Animation",
+    "subcategory": "Logo Animation"
+  },
+  "video-ads": {
+    "label": "Video Ads",
+    "query": "video ad commercial",
+    "main_category": "Video & Animation",
+    "subcategory": "Video Ads"
+  },
+  "intros-outros": {
+    "label": "Intros & Outros",
+    "query": "youtube intro outro",
+    "main_category": "Video & Animation",
+    "subcategory": "Intros & Outros"
+  },
+  "subtitles-captions": {
+    "label": "Subtitles & Captions",
+    "query": "subtitles captions",
+    "main_category": "Video & Animation",
+    "subcategory": "Subtitles & Captions"
+  },
+  "explainer-videos": {
+    "label": "Explainer Videos",
+    "query": "explainer video",
+    "main_category": "Video & Animation",
+    "subcategory": "Explainer Videos"
+  },
+  "product-videos": {
+    "label": "Product Videos",
+    "query": "product video",
+    "main_category": "Video & Animation",
+    "subcategory": "Product Videos"
+  },
+  "slideshow-videos": {
+    "label": "Slideshow Videos",
+    "query": "slideshow video",
+    "main_category": "Video & Animation",
+    "subcategory": "Slideshow Videos"
+  },
+  "spokesperson-videos": {
+    "label": "Spokesperson Videos",
+    "query": "spokesperson video",
+    "main_category": "Video & Animation",
+    "subcategory": "Spokesperson Videos"
+  },
+  "live-action-video": {
+    "label": "Live Action Video",
+    "query": "live action video production",
+    "main_category": "Video & Animation",
+    "subcategory": "Live Action Video"
+  },
+  "short-form-video": {
+    "label": "Short Form Video / Reels",
+    "query": "reels shorts video editing",
+    "main_category": "Video & Animation",
+    "subcategory": "Short Form Video / Reels"
+  },
+  "3d-animation": {
+    "label": "3D Animation",
+    "query": "3d animation",
+    "main_category": "Video & Animation",
+    "subcategory": "3D Animation"
+  },
+  "voice-over": {
+    "label": "Voice Over",
+    "query": "voice over",
+    "main_category": "Music & Audio",
+    "subcategory": "Voice Over"
+  },
+  "mixing-mastering": {
+    "label": "Mixing & Mastering",
+    "query": "mixing mastering audio",
+    "main_category": "Music & Audio",
+    "subcategory": "Mixing & Mastering"
+  },
+  "podcast-editing": {
+    "label": "Podcast Editing",
+    "query": "podcast editing production",
+    "main_category": "Music & Audio",
+    "subcategory": "Podcast Editing"
+  },
+  "jingles-intros": {
+    "label": "Jingles & Intros",
+    "query": "jingle intro music",
+    "main_category": "Music & Audio",
+    "subcategory": "Jingles & Intros"
+  },
+  "music-production": {
+    "label": "Music Production",
+    "query": "music production beat making",
+    "main_category": "Music & Audio",
+    "subcategory": "Music Production"
+  },
+  "songwriting": {
+    "label": "Songwriting",
+    "query": "songwriting lyrics",
+    "main_category": "Music & Audio",
+    "subcategory": "Songwriting"
+  },
+  "audio-editing": {
+    "label": "Audio Editing",
+    "query": "audio editing cleanup",
+    "main_category": "Music & Audio",
+    "subcategory": "Audio Editing"
+  },
+  "sound-design": {
+    "label": "Sound Design",
+    "query": "sound design",
+    "main_category": "Music & Audio",
+    "subcategory": "Sound Design"
+  },
+  "vocal-tuning": {
+    "label": "Vocal Tuning",
+    "query": "vocal tuning autotune",
+    "main_category": "Music & Audio",
+    "subcategory": "Vocal Tuning"
+  },
+  "dj-drops-tags": {
+    "label": "DJ Drops & Tags",
+    "query": "dj drop tag",
+    "main_category": "Music & Audio",
+    "subcategory": "DJ Drops & Tags"
+  },
+  "web-development": {
+    "label": "Web Development",
+    "query": "web development",
+    "main_category": "Programming & Tech",
+    "subcategory": "Web Development"
+  },
+  "wordpress": {
+    "label": "WordPress",
+    "query": "wordpress website",
+    "main_category": "Programming & Tech",
+    "subcategory": "WordPress"
+  },
+  "shopify": {
+    "label": "Shopify",
+    "query": "shopify store",
+    "main_category": "Programming & Tech",
+    "subcategory": "Shopify"
+  },
+  "mobile-apps": {
+    "label": "Mobile Apps",
+    "query": "mobile app development",
+    "main_category": "Programming & Tech",
+    "subcategory": "Mobile Apps"
+  },
+  "ai-agents": {
+    "label": "AI Agents / Chatbots",
+    "query": "ai chatbot agent",
+    "main_category": "Programming & Tech",
+    "subcategory": "AI Agents / Chatbots"
+  },
+  "ai-calling-agents": {
+    "label": "AI Calling Agents",
+    "query": "ai phone calling agent",
+    "main_category": "Programming & Tech",
+    "subcategory": "AI Calling Agents"
+  },
+  "automation": {
+    "label": "Automation",
+    "query": "business automation zapier make",
+    "main_category": "Programming & Tech",
+    "subcategory": "Automation"
+  },
+  "cybersecurity": {
+    "label": "Cybersecurity",
+    "query": "cybersecurity penetration testing",
+    "main_category": "Programming & Tech",
+    "subcategory": "Cybersecurity"
+  },
+  "ecommerce-development": {
+    "label": "E-Commerce Development",
+    "query": "ecommerce website development",
+    "main_category": "Programming & Tech",
+    "subcategory": "E-Commerce Development"
+  },
+  "game-development": {
+    "label": "Game Development",
+    "query": "game development unity",
+    "main_category": "Programming & Tech",
+    "subcategory": "Game Development"
+  },
+  "desktop-apps": {
+    "label": "Desktop Applications",
+    "query": "desktop application development",
+    "main_category": "Programming & Tech",
+    "subcategory": "Desktop Applications"
+  },
+  "web-programming": {
+    "label": "Web Programming",
+    "query": "web programming javascript python",
+    "main_category": "Programming & Tech",
+    "subcategory": "Web Programming"
+  },
+  "api-integration": {
+    "label": "API Integration",
+    "query": "api integration development",
+    "main_category": "Programming & Tech",
+    "subcategory": "API Integration"
+  },
+  "database-development": {
+    "label": "Database Development",
+    "query": "database development",
+    "main_category": "Programming & Tech",
+    "subcategory": "Database Development"
+  },
+  "qa-testing": {
+    "label": "QA & Testing",
+    "query": "software qa testing",
+    "main_category": "Programming & Tech",
+    "subcategory": "QA & Testing"
+  },
+  "devops-cloud": {
+    "label": "DevOps & Cloud",
+    "query": "devops cloud aws",
+    "main_category": "Programming & Tech",
+    "subcategory": "DevOps & Cloud"
+  },
+  "blockchain-crypto": {
+    "label": "Blockchain & Cryptocurrency",
+    "query": "blockchain smart contract",
+    "main_category": "Programming & Tech",
+    "subcategory": "Blockchain & Cryptocurrency"
+  },
+  "nft-development": {
+    "label": "NFT Development",
+    "query": "nft development",
+    "main_category": "Programming & Tech",
+    "subcategory": "NFT Development"
+  },
+  "support-it": {
+    "label": "Support & IT",
+    "query": "it support help desk",
+    "main_category": "Programming & Tech",
+    "subcategory": "Support & IT"
+  },
+  "convert-files": {
+    "label": "Convert Files",
+    "query": "convert files format",
+    "main_category": "Programming & Tech",
+    "subcategory": "Convert Files"
+  },
+  "user-testing": {
+    "label": "User Testing",
+    "query": "user testing website",
+    "main_category": "Programming & Tech",
+    "subcategory": "User Testing"
+  },
+  "data-entry": {
+    "label": "Data Entry",
+    "query": "data entry",
+    "main_category": "Data",
+    "subcategory": "Data Entry"
+  },
+  "data-analysis": {
+    "label": "Data Analysis",
+    "query": "data analysis excel",
+    "main_category": "Data",
+    "subcategory": "Data Analysis"
+  },
+  "data-scraping": {
+    "label": "Data Scraping",
+    "query": "data scraping web scraping",
+    "main_category": "Data",
+    "subcategory": "Data Scraping"
+  },
+  "databases-data": {
+    "label": "Databases",
+    "query": "database design data",
+    "main_category": "Data",
+    "subcategory": "Databases"
+  },
+  "data-visualization": {
+    "label": "Data Visualization",
+    "query": "data visualization dashboard",
+    "main_category": "Data",
+    "subcategory": "Data Visualization"
+  },
+  "data-mining": {
+    "label": "Data Mining",
+    "query": "data mining",
+    "main_category": "Data",
+    "subcategory": "Data Mining"
+  },
+  "data-processing": {
+    "label": "Data Processing",
+    "query": "data processing cleaning",
+    "main_category": "Data",
+    "subcategory": "Data Processing"
+  },
+  "machine-learning-data": {
+    "label": "Machine Learning",
+    "query": "machine learning model",
+    "main_category": "Data",
+    "subcategory": "Machine Learning"
+  },
+  "virtual-assistant": {
+    "label": "Virtual Assistant",
+    "query": "virtual assistant",
+    "main_category": "Business",
+    "subcategory": "Virtual Assistant"
+  },
+  "business-plans": {
+    "label": "Business Plans",
+    "query": "business plan writing",
+    "main_category": "Business",
+    "subcategory": "Business Plans"
+  },
+  "accounting-bookkeeping": {
+    "label": "Accounting & Bookkeeping",
+    "query": "accounting bookkeeping",
+    "main_category": "Business",
+    "subcategory": "Accounting & Bookkeeping"
+  },
+  "legal-services": {
+    "label": "Legal Services",
+    "query": "legal contract drafting",
+    "main_category": "Business",
+    "subcategory": "Legal Services"
+  },
+  "human-resources": {
+    "label": "Human Resources",
+    "query": "human resources recruiting",
+    "main_category": "Business",
+    "subcategory": "Human Resources"
+  },
+  "market-research": {
+    "label": "Market Research",
+    "query": "market research",
+    "main_category": "Business",
+    "subcategory": "Market Research"
+  },
+  "project-management": {
+    "label": "Project Management",
+    "query": "project management",
+    "main_category": "Business",
+    "subcategory": "Project Management"
+  },
+  "business-registration": {
+    "label": "Business Registration",
+    "query": "business registration llc",
+    "main_category": "Business",
+    "subcategory": "Business Registration"
+  },
+  "financial-consulting-business": {
+    "label": "Financial Consulting (Business)",
+    "query": "financial consulting business",
+    "main_category": "Business",
+    "subcategory": "Financial Consulting (Business)"
+  },
+  "sales-services": {
+    "label": "Sales Services",
+    "query": "sales lead generation",
+    "main_category": "Business",
+    "subcategory": "Sales Services"
+  },
+  "customer-care": {
+    "label": "Customer Care",
+    "query": "customer support service",
+    "main_category": "Business",
+    "subcategory": "Customer Care"
+  },
+  "supply-chain": {
+    "label": "Supply Chain Management",
+    "query": "supply chain management",
+    "main_category": "Business",
+    "subcategory": "Supply Chain Management"
+  },
+  "event-management": {
+    "label": "Event Management",
+    "query": "event planning management",
+    "main_category": "Business",
+    "subcategory": "Event Management"
+  },
+  "career-counseling": {
+    "label": "Career Counseling",
+    "query": "career counseling coaching",
+    "main_category": "Business",
+    "subcategory": "Career Counseling"
+  },
+  "lifestyle-coaching": {
+    "label": "Life Coaching",
+    "query": "life coaching",
+    "main_category": "Lifestyle",
+    "subcategory": "Life Coaching"
+  },
+  "astrology-psychics": {
+    "label": "Astrology & Psychics",
+    "query": "astrology reading",
+    "main_category": "Lifestyle",
+    "subcategory": "Astrology & Psychics"
+  },
+  "gaming-lifestyle": {
+    "label": "Gaming",
+    "query": "gaming coaching carry",
+    "main_category": "Lifestyle",
+    "subcategory": "Gaming"
+  },
+  "arts-crafts": {
+    "label": "Arts & Crafts",
+    "query": "arts crafts handmade",
+    "main_category": "Lifestyle",
+    "subcategory": "Arts & Crafts"
+  },
+  "relationship-advice": {
+    "label": "Relationship Advice",
+    "query": "relationship advice",
+    "main_category": "Lifestyle",
+    "subcategory": "Relationship Advice"
+  },
+  "fitness-wellness": {
+    "label": "Fitness & Wellness",
+    "query": "fitness coaching nutrition",
+    "main_category": "Lifestyle",
+    "subcategory": "Fitness & Wellness"
+  },
+  "travel-planning": {
+    "label": "Travel Planning",
+    "query": "travel itinerary planning",
+    "main_category": "Lifestyle",
+    "subcategory": "Travel Planning"
+  },
+  "collectibles": {
+    "label": "Collectibles",
+    "query": "collectibles appraisal",
+    "main_category": "Lifestyle",
+    "subcategory": "Collectibles"
+  },
+  "ai-apps": {
+    "label": "AI Apps",
+    "query": "ai app development",
+    "main_category": "AI Services",
+    "subcategory": "AI Apps"
+  },
+  "ai-art": {
+    "label": "AI Art",
+    "query": "ai art generation",
+    "main_category": "AI Services",
+    "subcategory": "AI Art"
+  },
+  "ai-writing": {
+    "label": "AI Writing",
+    "query": "ai content writing",
+    "main_category": "AI Services",
+    "subcategory": "AI Writing"
+  },
+  "ai-automation-services": {
+    "label": "AI Automation",
+    "query": "ai automation workflow",
+    "main_category": "AI Services",
+    "subcategory": "AI Automation"
+  },
+  "ai-chatbots-services": {
+    "label": "AI Chatbots",
+    "query": "ai chatbot development",
+    "main_category": "AI Services",
+    "subcategory": "AI Chatbots"
+  },
+  "ai-video": {
+    "label": "AI Video",
+    "query": "ai video generation",
+    "main_category": "AI Services",
+    "subcategory": "AI Video"
+  },
+  "ai-music": {
+    "label": "AI Music",
+    "query": "ai music generation",
+    "main_category": "AI Services",
+    "subcategory": "AI Music"
+  },
+  "ai-data-services": {
+    "label": "AI Data Services",
+    "query": "ai data annotation training",
+    "main_category": "AI Services",
+    "subcategory": "AI Data Services"
+  },
+  "prompt-engineering": {
+    "label": "Prompt Engineering",
+    "query": "prompt engineering",
+    "main_category": "AI Services",
+    "subcategory": "Prompt Engineering"
+  },
+  "marketing-consulting": {
+    "label": "Marketing Consulting",
+    "query": "marketing consulting",
+    "main_category": "Consulting",
+    "subcategory": "Marketing Consulting"
+  },
+  "business-consulting": {
+    "label": "Business Consulting",
+    "query": "business consulting",
+    "main_category": "Consulting",
+    "subcategory": "Business Consulting"
+  },
+  "finance-consulting": {
+    "label": "Finance Consulting",
+    "query": "finance consulting",
+    "main_category": "Consulting",
+    "subcategory": "Finance Consulting"
+  },
+  "tech-consulting": {
+    "label": "Tech Consulting",
+    "query": "technology consulting",
+    "main_category": "Consulting",
+    "subcategory": "Tech Consulting"
+  },
+  "seo-consulting": {
+    "label": "SEO Consulting",
+    "query": "seo consulting audit",
+    "main_category": "Consulting",
+    "subcategory": "SEO Consulting"
+  },
+  "hr-consulting": {
+    "label": "HR Consulting",
+    "query": "hr consulting",
+    "main_category": "Consulting",
+    "subcategory": "HR Consulting"
+  },
+  "legal-consulting": {
+    "label": "Legal Consulting",
+    "query": "legal consulting",
+    "main_category": "Consulting",
+    "subcategory": "Legal Consulting"
+  },
+  "startup-consulting": {
+    "label": "Startup Consulting",
+    "query": "startup consulting",
+    "main_category": "Consulting",
+    "subcategory": "Startup Consulting"
+  },
+  "product-photography": {
+    "label": "Product Photography",
+    "query": "product photography",
+    "main_category": "Photography",
+    "subcategory": "Product Photography"
+  },
+  "photo-editing-retouching": {
+    "label": "Photo Editing & Retouching",
+    "query": "photo retouching editing",
+    "main_category": "Photography",
+    "subcategory": "Photo Editing & Retouching"
+  },
+  "portrait-photography": {
+    "label": "Portrait Photography",
+    "query": "portrait photography",
+    "main_category": "Photography",
+    "subcategory": "Portrait Photography"
+  },
+  "real-estate-photography": {
+    "label": "Real Estate Photography",
+    "query": "real estate photography",
+    "main_category": "Photography",
+    "subcategory": "Real Estate Photography"
+  },
+  "food-photography": {
+    "label": "Food Photography",
+    "query": "food photography",
+    "main_category": "Photography",
+    "subcategory": "Food Photography"
+  },
+  "event-photography": {
+    "label": "Event Photography",
+    "query": "event photography",
+    "main_category": "Photography",
+    "subcategory": "Event Photography"
+  },
+  "financial-planning": {
+    "label": "Financial Planning",
+    "query": "financial planning",
+    "main_category": "Finance",
+    "subcategory": "Financial Planning"
+  },
+  "tax-services": {
+    "label": "Tax Services",
+    "query": "tax preparation filing",
+    "main_category": "Finance",
+    "subcategory": "Tax Services"
+  },
+  "investment-analysis": {
+    "label": "Investment Analysis",
+    "query": "investment stock analysis",
+    "main_category": "Finance",
+    "subcategory": "Investment Analysis"
+  },
+  "crypto-finance": {
+    "label": "Crypto Finance",
+    "query": "crypto trading analysis",
+    "main_category": "Finance",
+    "subcategory": "Crypto Finance"
+  },
+  "loans-credit": {
+    "label": "Loans & Credit",
+    "query": "credit repair loans",
+    "main_category": "Finance",
+    "subcategory": "Loans & Credit"
+  },
+  "personal-coaching": {
+    "label": "Personal Coaching",
+    "query": "personal development coaching",
+    "main_category": "Personal Growth",
+    "subcategory": "Personal Coaching"
+  },
+  "online-tutoring": {
+    "label": "Online Tutoring",
+    "query": "online tutoring lessons",
+    "main_category": "Personal Growth",
+    "subcategory": "Online Tutoring"
+  },
+  "language-lessons": {
+    "label": "Language Lessons",
+    "query": "language lessons tutoring",
+    "main_category": "Personal Growth",
+    "subcategory": "Language Lessons"
+  },
+  "music-lessons": {
+    "label": "Music Lessons",
+    "query": "music lessons online",
+    "main_category": "Personal Growth",
+    "subcategory": "Music Lessons"
+  },
+  "fitness-training": {
+    "label": "Fitness Training",
+    "query": "personal fitness training",
+    "main_category": "Personal Growth",
+    "subcategory": "Fitness Training"
+  },
+  "mindfulness": {
+    "label": "Mindfulness & Meditation",
+    "query": "mindfulness meditation coaching",
+    "main_category": "Personal Growth",
+    "subcategory": "Mindfulness & Meditation"
+  }
+}

@@ -1,0 +1,9 @@
+.cache/
+.state.json
+output/
+__pycache__/
+data/*.db
+data/processed/*
+!data/processed/.gitkeep
+.env
+*.db
