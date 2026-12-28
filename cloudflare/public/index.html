@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>SignalDesk — 3D Buyer Signal Tracker</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <meta name="theme-color" content="#0B0C0E" />
@@ -1403,6 +1403,34 @@
       background: #FFF1F2;
       color: #BE123C;
     }
+
+    /* Mobile bug fixes (2026-12-28 phone audit): layout only, design unchanged */
+    @media (max-width: 639px) {
+      /* Pending filters wrapped instead of clipped off-screen scroll row */
+      .pending-filters { flex-wrap: wrap; overflow-x: visible; }
+      .pending-filters .lg-select-trigger { flex: 1 1 calc(50% - 4px); justify-content: space-between; min-height: 40px; }
+      .pending-filters .lg-select-trigger.ml-auto { margin-left: 0; }
+      /* Signal card comment + meta span full card width under avatar */
+      article[data-signal-card]:has([data-bulk-toggle]) .comment-3d,
+      article[data-signal-card]:has([data-bulk-toggle]) .signal-meta { width: calc(100% + 100px); margin-left: -100px; }
+      article[data-signal-card]:not(:has([data-bulk-toggle])) .comment-3d,
+      article[data-signal-card]:not(:has([data-bulk-toggle])) .signal-meta { width: calc(100% + 60px); margin-left: -60px; }
+      /* Complaint tag gets its own line instead of wrapping word by word */
+      article[data-signal-card] .tag-underline { flex: 1 1 100%; }
+      /* Dashboard stacked bars: count no longer clipped at right edge */
+      .stack-bar { padding-left: 16px; padding-right: 16px; }
+      .stack-bar .avatar-stack { transform: scale(0.88); transform-origin: right center; }
+      /* Bigger tap targets for tick + bulk select */
+      .ref-check { width: 40px; height: 40px; }
+      .bulk-check { width: 26px; height: 26px; }
+      /* iOS Safari auto-zoom on focus for small inputs */
+      input, select, textarea { font-size: 16px !important; }
+      /* Connect modal fits short phone screens */
+      #connect-modal { max-height: calc(100dvh - 32px); overflow-y: auto; }
+      /* Safe area for bottom nav + more sheet */
+      #mobile-bottom-nav { height: calc(70px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); }
+      #more-sheet { padding-bottom: calc(32px + env(safe-area-inset-bottom)); }
+    }
   </style>
 </head>
 <body class="bg-obsidian text-white min-h-screen">
@@ -2272,7 +2300,7 @@
                   </div>
                 </div>
 
-                <div class="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted tabular-nums">
+                <div class="signal-meta mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-muted tabular-nums">
                   <span class="crumb-path">${escapeHtml(catName)}<span class="sep">/</span>${escapeHtml(sig.subcategory)}</span>
 
                   <span class="font-mono ${sig.price != null ? 'text-white' : 'text-white/35 italic'}">${sig.priceText ? sig.priceText : (sig.price != null ? '$' + Number(sig.price).toLocaleString() : 'NO DATA')}</span>
@@ -2806,7 +2834,7 @@
                 <button type="button" id="export-pending-csv" class="btn-dark h-11 px-4 text-[12px] inline-flex items-center gap-1.5 shrink-0"><i data-lucide="download" class="w-4 h-4 text-limeacid"></i><span class="hidden sm:inline">CSV</span></button>
               </div>
 
-              <div class="flex items-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
+              <div class="pending-filters flex items-center gap-2 overflow-x-auto hide-scrollbar pb-0.5">
                 <select id="filter-category" class="h-9 px-3 rounded-full border border-line bg-obsidian text-[13px] text-white shrink-0">
                   <option value="all">Category: All</option>
                   ${CATEGORIES.map(c => `<option value="${c.id}" ${f.categoryId === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
