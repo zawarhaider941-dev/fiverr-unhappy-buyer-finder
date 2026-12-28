@@ -1,0 +1,15 @@
+{
+  "name": "signaldesk-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create signaldesk-db",
+    "db:migrate:remote": "wrangler d1 migrations apply signaldesk-db --remote",
+    "db:migrate:local": "wrangler d1 migrations apply signaldesk-db --local",
+    "secret:bot": "wrangler secret put BOT_TOKEN",
+    "test": "node --test test/worker.test.mjs"
+  },
+  "devDependencies": { "wrangler": "^4.0.0" }
+}
