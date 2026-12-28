@@ -377,6 +377,93 @@ export async function runContactFinder(env, urls, fetchFn=fetch, signalId=null){
 const finderHits=new Map();
 function finderLimited(ip){ const t=Date.now(); const r=(finderHits.get(ip)||[]).filter(x=>t-x<60000); r.push(t); finderHits.set(ip,r); return r.length>20; }
 
+// ---- Public Profile Finder (Sherlock-style, manual, public-only) ----
+// Checks whether the same username exists as a public profile URL on a fixed
+// allowlist of ~20 sites. Status only: no page content is read or stored, no
+// login, no email/phone. A match is a POSSIBLE match only — the same username
+// does not prove it is the same person. LinkedIn is never fetched (manual
+// public search link only).
+export const PROFILE_SITES=[
+  {site:'github',label:'GitHub',url:u=>'https://github.com/'+u},
+  {site:'gitlab',label:'GitLab',url:u=>'https://gitlab.com/'+u},
+  {site:'x',label:'X',url:u=>'https://x.com/'+u},
+  {site:'instagram',label:'Instagram',url:u=>'https://www.instagram.com/'+u+'/'},
+  {site:'facebook',label:'Facebook',url:u=>'https://www.facebook.com/'+u},
+  {site:'youtube',label:'YouTube',url:u=>'https://www.youtube.com/@'+u},
+  {site:'tiktok',label:'TikTok',url:u=>'https://www.tiktok.com/@'+u},
+  {site:'pinterest',label:'Pinterest',url:u=>'https://www.pinterest.com/'+u+'/'},
+  {site:'reddit',label:'Reddit',url:u=>'https://www.reddit.com/user/'+u},
+  {site:'medium',label:'Medium',url:u=>'https://medium.com/@'+u},
+  {site:'devto',label:'DEV Community',url:u=>'https://dev.to/'+u},
+  {site:'behance',label:'Behance',url:u=>'https://www.behance.net/'+u},
+  {site:'dribbble',label:'Dribbble',url:u=>'https://dribbble.com/'+u},
+  {site:'producthunt',label:'Product Hunt',url:u=>'https://www.producthunt.com/@'+u},
+  {site:'twitch',label:'Twitch',url:u=>'https://www.twitch.tv/'+u},
+  {site:'spotify',label:'Spotify',url:u=>'https://open.spotify.com/user/'+u},
+  {site:'soundcloud',label:'SoundCloud',url:u=>'https://soundcloud.com/'+u},
+  {site:'aboutme',label:'about.me',url:u=>'https://about.me/'+u},
+  {site:'linktree',label:'Linktree',url:u=>'https://linktr.ee/'+u},
+  {site:'fiverr',label:'Fiverr',url:u=>'https://www.fiverr.com/'+u},
+];
+const PROFILE_HOSTS=new Set(PROFILE_SITES.map(s=>new URL(s.url('username')).hostname));
+export function isProfileHostAllowed(host){ return PROFILE_HOSTS.has(String(host||'').toLowerCase()); }
+export function sanitizeProfileUsername(raw){
+  const u=String(raw||'').trim().replace(/^@/,'');
+  if(!/^[A-Za-z0-9_.-]{2,40}$/.test(u)) return null;
+  if(u.startsWith('.')||u.endsWith('.')||u.includes('..')) return null; // path traversal / dot-only
+  return u;
+}
+async function checkProfileSite(site,username,fetchFn){
+  const url=site.url(encodeURIComponent(username));
+  const out={site:site.site,label:site.label,url,status:'unknown',httpStatus:null};
+  // SSRF guard: fixed allowlist hostnames only, https only, never private IPs.
+  let parsed; try{ parsed=new URL(url); }catch{ return out; }
+  if(parsed.protocol!=='https:'||!isProfileHostAllowed(parsed.hostname)||isPrivateHost(parsed.hostname)) return out;
+  for(const method of ['HEAD','GET']){
+    const ctl=new AbortController(); const timer=setTimeout(()=>ctl.abort(),5000);
+    let res;
+    try{
+      res=await fetchFn(url,{method,redirect:'manual',signal:ctl.signal,
+        headers:{'user-agent':'CommentRadarBot/1.0 (+public profile check; status only)','accept':'text/html'}});
+    }catch{ clearTimeout(timer); return out; } // timeout/network: unknown, never guessed
+    clearTimeout(timer);
+    out.httpStatus=res.status;
+    try{ if(res.body) await res.body.cancel(); }catch{} // status only, content never read
+    if((res.status===405||res.status===501)&&method==='HEAD') continue; // HEAD unsupported: one GET retry
+    if(res.status===200){ out.status='found'; return out; }
+    if(res.status===404||res.status===410){ out.status='not_found'; return out; }
+    if([301,302,303,307,308].includes(res.status)){
+      const loc=res.headers.get('location')||'';
+      let dest=null; try{ dest=new URL(loc,url); }catch{}
+      if(dest&&dest.hostname===parsed.hostname){
+        const p=dest.pathname.toLowerCase();
+        if(p==='/'||/\/(login|signup|sign-up|auth|accounts\/login)/.test(p)) out.status='not_found';
+        else if(p.includes(username.toLowerCase())) out.status='found';
+      }
+      return out; // redirects are never followed
+    }
+    return out; // 401/403/429/5xx etc: site blocked the check -> unknown
+  }
+  return out;
+}
+export async function runProfileFinder(rawUsername,fetchFn=fetch){
+  const username=sanitizeProfileUsername(rawUsername);
+  if(!username) return {ok:false,error:'invalid username: use 2-40 letters, numbers, dot, dash or underscore'};
+  const results=new Array(PROFILE_SITES.length);
+  let next=0;
+  async function worker(){ while(next<PROFILE_SITES.length){ const i=next++; results[i]=await checkProfileSite(PROFILE_SITES[i],username,fetchFn); } }
+  await Promise.all(Array.from({length:5},worker)); // concurrency limited to 5
+  const order={found:0,unknown:1,not_found:2};
+  results.sort((a,b)=>order[a.status]-order[b.status]||a.label.localeCompare(b.label));
+  return {ok:true,username,results,
+    linkedinSearchUrl:'https://www.linkedin.com/search/results/people/?keywords='+encodeURIComponent(username),
+    warning:'Possible matches only. The same username does not prove it is the same person. Confirm manually before using any link.',
+    totals:{checked:results.length,found:results.filter(r=>r.status==='found').length,
+      notFound:results.filter(r=>r.status==='not_found').length,unknown:results.filter(r=>r.status==='unknown').length}};
+}
+const profileHits=new Map();
+function profileLimited(key){ const t=Date.now(); const r=(profileHits.get(key)||[]).filter(x=>t-x<60000); r.push(t); profileHits.set(key,r); return r.length>10; }
+
 async function handle(req,env){
     const url=new URL(req.url); const path=url.pathname;
     try{
@@ -435,6 +522,15 @@ async function handle(req,env){
           if(finderLimited(req.headers.get('cf-connecting-ip')||'local')) return json({error:'too many contact finder runs, wait a minute'},429);
           const signalId=typeof body.signalId==='string'&&body.signalId?body.signalId.slice(0,80):null;
           return json(await runContactFinder(env,urls,fetch,signalId));
+        }
+        if(path==='/api/profile-finder'){
+          // Manual per-lead check. CSRF already enforced above for all writes.
+          const username=sanitizeProfileUsername(body.username);
+          if(!username) return json({error:'invalid username: use 2-40 letters, numbers, dot, dash or underscore'},400);
+          const ip=req.headers.get('cf-connecting-ip')||'local';
+          const sess=(cookieVal(req,'cr_session')||'anon').slice(0,40);
+          if(profileLimited(ip+'|'+sess)) return json({error:'too many profile finder runs, wait a minute'},429);
+          return json(await runProfileFinder(username,fetch));
         }
         if(path==='/api/contacts'){
           const domain=String(body.domain||'').toLowerCase().replace(/^www\./,'');

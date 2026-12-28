@@ -2097,6 +2097,15 @@
               <div class="text-[12px] text-muted leading-relaxed">If you know this buyer's business website, the finder checks its public pages for a published business email.</div>
               <button type="button" id="connect-find-email-btn" class="btn-lime h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5 self-start"><i data-lucide="search" class="w-4 h-4"></i><span>Find public contact</span></button>
             </div>`}
+            <div class="rounded-2xl border border-line bg-obsidian/60 px-3.5 py-3.5 flex flex-col gap-2.5">
+              <div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 text-limeacid shrink-0"></i><div class="text-[13.5px] font-semibold text-white">Public profiles with this username</div></div>
+              <div class="text-[12px] text-muted leading-relaxed">Possible matches only. The same username does not prove it is the same person. Confirm manually before using any link. Checks about 20 public sites. No login, no email, no phone.</div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" id="connect-profile-finder-btn" class="btn-lime h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5"><i data-lucide="search" class="w-4 h-4"></i><span>Find public profiles</span></button>
+                <a href="https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(sig.buyerName || '')}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-full border border-line text-[13px] font-bold text-white hover:border-limeacid/60 inline-flex items-center justify-center gap-1.5"><i data-lucide="linkedin" class="w-4 h-4 text-limeacid"></i><span>Search LinkedIn manually</span></a>
+              </div>
+              <div id="connect-profile-results" class="flex flex-col gap-1.5"></div>
+            </div>
           </div>
         `;
         document.getElementById('connect-backdrop').classList.add('open');
@@ -2105,6 +2114,37 @@
         document.getElementById('connect-close-btn').addEventListener('click', closeConnectModal);
         const fb = document.getElementById('connect-find-email-btn');
         if (fb) fb.addEventListener('click', () => { closeConnectModal(); ui.finderSignalId = sig.id; navigate('contacts'); setTimeout(() => { const t = document.getElementById('finder-urls-input'); if (t) t.focus(); }, 60); });
+        const pfb = document.getElementById('connect-profile-finder-btn');
+        if (pfb) pfb.addEventListener('click', async () => {
+          const out = document.getElementById('connect-profile-results');
+          pfb.disabled = true; pfb.classList.add('opacity-60', 'cursor-wait');
+          out.innerHTML = '<div class="text-[12px] text-muted">Checking public sites for this username...</div>';
+          try {
+            const res = await fetch('/api/profile-finder', { method:'POST',
+              headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') },
+              body: JSON.stringify({ username: sig.buyerName }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || ('Profile finder failed (HTTP ' + res.status + ')'));
+            const badge = s => s === 'found'
+              ? '<span class="text-[11px] font-bold uppercase tracking-wide text-limeacid shrink-0">Possible match</span>'
+              : s === 'unknown'
+              ? '<span class="text-[11px] font-bold uppercase tracking-wide text-amber-300 shrink-0">Unknown</span>'
+              : '<span class="text-[11px] font-bold uppercase tracking-wide text-muted shrink-0">Not found</span>';
+            const rows = (data.results || []).map(r => {
+              const left = r.status === 'not_found'
+                ? `<span class="text-[13px] text-muted">${escapeHtml(r.label)}</span>`
+                : `<a href="${escapeHtml(r.url)}" target="_blank" rel="noopener noreferrer" class="text-[13px] font-semibold text-white hover:text-limeacid inline-flex items-center gap-1.5 min-w-0"><span class="truncate">${escapeHtml(r.label)}</span><i data-lucide="external-link" class="w-3 h-3 text-muted shrink-0"></i></a>`;
+              return `<div class="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">${left}${badge(r.status)}</div>`;
+            }).join('');
+            const t = data.totals || {};
+            out.innerHTML = `<div class="text-[12px] text-muted leading-relaxed">${t.found || 0} possible match(es), ${t.unknown || 0} unknown (site blocked the check), ${t.notFound || 0} not found. Possible matches only: the same username does not prove it is the same person. Confirm manually before using any link.</div>` + rows;
+          } catch (e) {
+            out.innerHTML = '<div class="text-[12px] text-red-200">' + escapeHtml('Profile finder needs the live backend. ' + String(e && e.message || e)) + '</div>';
+          } finally {
+            pfb.disabled = false; pfb.classList.remove('opacity-60', 'cursor-wait');
+            if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
+          }
+        });
       }
       function closeConnectModal() {
         document.getElementById('connect-backdrop').classList.remove('open');
