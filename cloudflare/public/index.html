@@ -3133,7 +3133,7 @@
         let signals = getAllSignals();
         if (ui.statsRange !== 'all') {
           const cutoff = Date.now() - parseInt(ui.statsRange, 10) * 86400000;
-          signals = signals.filter(s => new Date(s.commentedAt).getTime() >= cutoff);
+          signals = signals.filter(s => new Date(s.firstSeenAt || s.commentedAt).getTime() >= cutoff);
         }
         const repeatByCat = {};
         signals.forEach(s => { if (s.rating != null && s.rating <= 3.0 && s.repeatEvidence) repeatByCat[s.categoryId] = (repeatByCat[s.categoryId] || 0) + 1; });
@@ -3242,7 +3242,7 @@
       function mountCharts() {
         Object.values(charts).forEach(ch => { try { ch.destroy(); } catch (e) {} });
         charts = {};
-        if (typeof Chart === 'undefined') return;
+        if (typeof Chart === 'undefined') { setTimeout(mountCharts, 400); return; }
 
         // Home glowing lime area sparkline
         if (ui.view === 'home') {
@@ -3263,7 +3263,7 @@
             for (let i = 6; i >= 0; i--) {
               const d = new Date(); d.setDate(d.getDate() - i);
               labels.push(d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }));
-              data.push(sigs.filter(s => new Date(s.commentedAt).toDateString() === d.toDateString()).length);
+              data.push(sigs.filter(s => new Date(s.firstSeenAt || s.commentedAt).toDateString() === d.toDateString()).length);
             }
             charts.spark = new Chart(ctx, {
               type: 'line',
@@ -3282,13 +3282,13 @@
         let signals = getAllSignals();
         if (ui.statsRange !== 'all') {
           const cutoff = Date.now() - parseInt(ui.statsRange, 10) * 86400000;
-          signals = signals.filter(s => new Date(s.commentedAt).getTime() >= cutoff);
+          signals = signals.filter(s => new Date(s.firstSeenAt || s.commentedAt).getTime() >= cutoff);
         }
         const dailyLabels = [], dailyCounts = [];
         for (let i = 6; i >= 0; i--) {
           const d = new Date(); d.setDate(d.getDate() - i);
           dailyLabels.push(d.toLocaleDateString('en-GB', { day:'2-digit', month:'short' }));
-          dailyCounts.push(signals.filter(s => new Date(s.commentedAt).toDateString() === d.toDateString()).length);
+          dailyCounts.push(signals.filter(s => new Date(s.firstSeenAt || s.commentedAt).toDateString() === d.toDateString()).length);
         }
         const c1 = document.getElementById('chart-daily');
         if (c1) {
