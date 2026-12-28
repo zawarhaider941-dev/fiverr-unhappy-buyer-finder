@@ -94,6 +94,9 @@ async function getState(env,req=null){
   const sig=(await env.DB.prepare("SELECT * FROM signals WHERE owner_id='owner' ORDER BY first_seen_at ASC, id ASC").all()).results;
   const con=(await env.DB.prepare("SELECT * FROM contacts WHERE owner_id='owner' ORDER BY found_at DESC").all()).results;
   const runs=(await env.DB.prepare('SELECT * FROM runs ORDER BY ran_at DESC LIMIT 200').all()).results;
+  let intelRows=[];
+  try{ intelRows=(await env.DB.prepare("SELECT * FROM website_intel WHERE owner_id='owner' ORDER BY scanned_at DESC").all()).results; }catch{ /* migration 0006 not applied yet */ }
+  const parseJsonField=(v)=>{ try{ return JSON.parse(v||'[]'); }catch{ return []; } };
   const filters=(await env.DB.prepare("SELECT * FROM saved_filters WHERE owner_id='owner' ORDER BY created_at ASC").all()).results;
   const setRow=await env.DB.prepare("SELECT value FROM settings WHERE key IN ('app:owner','app') ORDER BY key DESC").first();
   const linked={}; for(const c of con){ if(c.signal_id&&!c.opted_out&&!linked[c.signal_id]) linked[c.signal_id]=c; }
@@ -101,6 +104,7 @@ async function getState(env,req=null){
   return {
     signals:sig.map(rowToSignal),
     contacts:con.map(c=>({id:c.id,business:c.business,domain:c.domain,email:c.email,sourceUrl:c.source_url,foundAt:c.found_at,optedOut:!!c.opted_out,signalId:c.signal_id||null})),
+    websiteIntel:intelRows.map(r=>({id:r.id,business:r.business,domain:r.domain,companyName:r.company_name,companyNameSource:r.company_name_source,companyNameConfidence:r.company_name_confidence,description:r.description,emails:parseJsonField(r.emails_json),phoneNumbers:parseJsonField(r.phones_json),whatsappNumbers:parseJsonField(r.whatsapp_json),socialLinks:parseJsonField(r.socials_json),technologies:parseJsonField(r.technologies_json),sourcePages:parseJsonField(r.source_pages_json),scannedAt:r.scanned_at})),
     runs:runs.map(r=>({id:r.id,ranAt:r.ran_at,status:r.status,categoriesChecked:r.categories_checked,newSignals:r.new_signals,note:r.note})),
     savedFilters:filters.map(f=>({id:f.id,name:f.name,filters:JSON.parse(f.filters_json)})),
     settings:setRow?JSON.parse(setRow.value):null, prefs:req?prefsFromCookie(req):null
@@ -115,7 +119,7 @@ function statsOf(state){
     flagged:flaggedReal.length, flaggedPending:flaggedReal.filter(s=>s.status==='pending').length,
     flaggedSample:sample.filter(s=>s.flagReason).length, flaggedByReason, flaggedByColor,
     samplePending:sample.filter(s=>s.status==='pending').length,total:state.signals.length,
-    contacts:state.contacts.length,runs:state.runs.length,pendingByCategory:per,
+    contacts:state.contacts.length,websiteIntel:(state.websiteIntel||[]).length,runs:state.runs.length,pendingByCategory:per,
     withAvatar:state.signals.filter(s=>s.buyerAvatarUrl).length};
 }
 async function addSignals(env,list,isSampleDefault=false){
@@ -413,6 +417,198 @@ export async function runContactFinder(env, urls, fetchFn=fetch, signalId=null){
       alreadySaved:found.filter(f=>f.alreadySaved).length,suppressed:found.filter(f=>f.suppressed).length,
       blocked:results.filter(r=>r.blocked).length,errors:results.reduce((n,r)=>n+r.errors.length,0)}};
 }
+// ---- Website Intelligence (OpenTechalyzer-inspired, business-site only) ----
+// Reads only information a business publishes on its own website. It does not
+// fetch Fiverr, LinkedIn, or other marketplace/social profile pages.
+const INTEL_SOCIAL_HOSTS = [
+  ['LinkedIn', /(^|\.)linkedin\.com$/i],
+  ['X', /(^|\.)x\.com$|(^|\.)twitter\.com$/i],
+  ['Facebook', /(^|\.)facebook\.com$/i],
+  ['Instagram', /(^|\.)instagram\.com$/i],
+  ['YouTube', /(^|\.)youtube\.com$|(^|\.)youtu\.be$/i],
+  ['TikTok', /(^|\.)tiktok\.com$/i],
+  ['Pinterest', /(^|\.)pinterest\.[a-z.]+$/i],
+  ['GitHub', /(^|\.)github\.com$/i]
+];
+function decodeIntelText(value){
+  return String(value||'').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"')
+    .replace(/&#39;|&apos;/gi,"'").replace(/&lt;/gi,'<').replace(/&gt;/gi,'>')
+    .replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(Number(n)));
+}
+function normaliseIntelPhone(raw){
+  const value=String(raw||'').trim().replace(/[^\d+]/g,'');
+  const digits=value.replace(/\D/g,'');
+  return digits.length>=7&&digits.length<=15?value:null;
+}
+function socialIntelLink(raw,pageUrl){
+  let u;
+  try{ u=new URL(raw,pageUrl); }catch{ return null; }
+  if(u.protocol!=='https:') return null;
+  const host=u.hostname.toLowerCase();
+  const match=INTEL_SOCIAL_HOSTS.find(x=>x[1].test(host));
+  if(!match) return null;
+  if(match[0]==='LinkedIn'&&!/^\/(company|in|school)\//i.test(u.pathname)) return null;
+  if(match[0]==='X'&&/^\/(intent|share|home|search)\b/i.test(u.pathname)) return null;
+  if(match[0]==='Facebook'&&/^\/(sharer|share|plugins)\b/i.test(u.pathname)) return null;
+  u.hash=''; u.search='';
+  return {platform:match[0],url:u.toString(),sourceUrl:pageUrl};
+}
+const INTEL_TECH_SIGNATURES = [
+  {name:'Shopify',category:'E-commerce',confidence:96,re:/cdn\.shopify\.com|Shopify\.theme|shopify-section/i},
+  {name:'WooCommerce',category:'E-commerce',confidence:94,re:/woocommerce|wc-cart-fragments|wc-block/i},
+  {name:'WordPress',category:'CMS',confidence:94,re:/\/wp-content\/|\/wp-includes\//i},
+  {name:'Wix',category:'Website builder',confidence:94,re:/wixstatic\.com|wix\.com\/_api|wixCode/i},
+  {name:'Squarespace',category:'Website builder',confidence:94,re:/static\.squarespace\.com|squarespace-cdn/i},
+  {name:'Webflow',category:'Website builder',confidence:94,re:/webflow\.js|data-wf-site|website-files\.com/i},
+  {name:'Framer',category:'Website builder',confidence:92,re:/framerusercontent\.com|framer\.website/i},
+  {name:'Next.js',category:'Framework',confidence:96,re:/\/_next\/static\/|__NEXT_DATA__/i},
+  {name:'Nuxt',category:'Framework',confidence:95,re:/\/_nuxt\/|__NUXT__/i},
+  {name:'React',category:'Framework',confidence:82,re:/react-dom(?:\.production)?|__REACT_DEVTOOLS_GLOBAL_HOOK__/i},
+  {name:'Vue.js',category:'Framework',confidence:84,re:/vue\.runtime|vue\.global|__VUE__/i},
+  {name:'Google Tag Manager',category:'Analytics',confidence:96,re:/googletagmanager\.com\/gtm\.js/i},
+  {name:'Google Analytics',category:'Analytics',confidence:91,re:/google-analytics\.com|googletagmanager\.com\/gtag|gtag\(/i},
+  {name:'Meta Pixel',category:'Advertising',confidence:94,re:/connect\.facebook\.net\/.*\/fbevents\.js|fbq\(['"]init/i},
+  {name:'Stripe',category:'Payments',confidence:96,re:/js\.stripe\.com|stripe\.com\/v3/i},
+  {name:'HubSpot',category:'Marketing',confidence:96,re:/js\.hs-scripts\.com|hs-analytics\.net/i},
+  {name:'Intercom',category:'Support',confidence:95,re:/widget\.intercom\.io|intercomcdn\.com/i}
+];
+export function extractWebsiteIntelPage(html,pageUrl){
+  const source=String(html||'');
+  const emails=extractEmails(source).map(email=>({email,sourceUrl:pageUrl}));
+  const phones=new Map(), whatsapp=new Map(), socials=new Map(), technologies=new Map();
+  const addPhone=(raw,method)=>{
+    const value=normaliseIntelPhone(raw);
+    if(value&&!phones.has(value)) phones.set(value,{value,method,sourceUrl:pageUrl});
+  };
+  for(const m of source.matchAll(/href\s*=\s*["']tel:([^"']+)["']/gi)) addPhone(m[1],'tel link');
+  for(const m of source.matchAll(/(?:wa\.me\/|api\.whatsapp\.com\/send\?[^"'<>]*?phone=)(\+?\d{7,15})/gi)){
+    const value=normaliseIntelPhone(m[1]);
+    if(value&&!whatsapp.has(value)) whatsapp.set(value,{value,sourceUrl:pageUrl});
+  }
+  const addSocial=(raw)=>{
+    const item=socialIntelLink(raw,pageUrl);
+    if(item&&!socials.has(item.url)) socials.set(item.url,item);
+  };
+  for(const m of source.matchAll(/\bhref\s*=\s*["']([^"']+)["']/gi)) addSocial(decodeIntelText(m[1]));
+  const meta={};
+  for(const m of source.matchAll(/<meta\b([^>]*)>/gi)){
+    const tag=m[1]||'';
+    const key=(tag.match(/(?:property|name)\s*=\s*["']([^"']+)["']/i)||[])[1];
+    const value=(tag.match(/\bcontent\s*=\s*["']([^"']*)["']/i)||[])[1];
+    if(key&&value) meta[key.toLowerCase()]=decodeIntelText(value).trim();
+  }
+  const titleRaw=(source.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||'';
+  const title=decodeIntelText(titleRaw.replace(/<[^>]+>/g,' ')).replace(/\s+/g,' ').trim();
+  let companyName=null, companyNameSource=null, companyNameConfidence=0, description=meta['og:description']||meta.description||null;
+  function visitJsonLd(node,depth){
+    if(depth>10||node==null) return;
+    if(Array.isArray(node)){ for(const item of node) visitJsonLd(item,depth+1); return; }
+    if(typeof node!=='object') return;
+    const obj=node;
+    const type=Array.isArray(obj['@type'])?obj['@type'].join(' '):String(obj['@type']||'');
+    if(/Organization|LocalBusiness|ProfessionalService|Corporation|Store|MedicalBusiness|Restaurant|Person/i.test(type)){
+      if(!companyName&&typeof obj.name==='string'&&obj.name.trim()){
+        companyName=decodeIntelText(obj.name).trim(); companyNameSource='schema.org'; companyNameConfidence=96;
+      }
+      if(!description&&typeof obj.description==='string') description=decodeIntelText(obj.description).trim();
+      if(obj.telephone) addPhone(obj.telephone,'schema.org telephone');
+      if(obj.sameAs){
+        const links=Array.isArray(obj.sameAs)?obj.sameAs:[obj.sameAs];
+        for(const link of links) if(typeof link==='string') addSocial(link);
+      }
+    }
+    if(obj.telephone) addPhone(obj.telephone,'schema.org telephone');
+    for(const value of Object.values(obj)) visitJsonLd(value,depth+1);
+  }
+  for(const m of source.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]{0,200000}?)<\/script>/gi)){
+    try{ visitJsonLd(JSON.parse(m[1]||''),0); }catch{}
+  }
+  if(!companyName&&meta['og:site_name']){
+    companyName=meta['og:site_name']; companyNameSource='Open Graph metadata'; companyNameConfidence=85;
+  }
+  if(!companyName&&title){
+    companyName=title; companyNameSource='page title (inferred)'; companyNameConfidence=60;
+  }
+  const combined=source+' '+[...source.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/gi)].map(m=>m[1]).join(' ');
+  for(const sig of INTEL_TECH_SIGNATURES){
+    if(sig.re.test(combined)) technologies.set(sig.name,{
+      name:sig.name,category:sig.category,confidence:sig.confidence,evidenceUrl:pageUrl,
+      evidence:'Public HTML or asset URL matched a known technology signature'
+    });
+  }
+  return {
+    emails,phoneNumbers:[...phones.values()],whatsappNumbers:[...whatsapp.values()],
+    socialLinks:[...socials.values()],technologies:[...technologies.values()],
+    companyName,companyNameSource,companyNameConfidence,description
+  };
+}
+export async function runWebsiteIntel(env,rawUrl,fetchFn=fetch){
+  const validation=validateFinderUrl(rawUrl);
+  if(validation.error) return {ok:false,blocked:!!validation.blocked,error:validation.error};
+  const origin=validation.url.origin, domain=registrableDomain(validation.url.hostname);
+  try{
+    const suppressed=await env.DB.prepare("SELECT id FROM contacts WHERE owner_id='owner' AND opted_out=1 AND lower(domain)=? LIMIT 1").bind(domain).first();
+    if(suppressed) return {ok:false,blocked:true,error:'This business domain is on the opt-out list.'};
+  }catch{}
+  const rb=await fetchLimited(new URL(origin+'/robots.txt'),fetchFn,domain);
+  if(rb.stop) return {ok:false,blocked:true,error:'robots.txt could not be read safely: '+rb.error};
+  const robots=rb.text||'';
+  if(robots&&robotsDisallows(robots,'/')) return {ok:false,blocked:true,error:'robots.txt disallows crawling this website.'};
+  const paths=['/','/contact','/about','/contact-us','/about-us'];
+  const pages=[],warnings=[],pagesChecked=[];
+  for(const path of paths){
+    if(robots&&robotsDisallows(robots,path)){ warnings.push(path+' skipped by robots.txt'); continue; }
+    const fetched=await fetchLimited(new URL(origin+path),fetchFn,domain);
+    pagesChecked.push(path);
+    if(fetched.blocked){ warnings.push(path+': '+fetched.error); continue; }
+    if(fetched.stop){ warnings.push(path+': '+fetched.error); break; }
+    if(fetched.error){ if(path==='/') warnings.push(path+': '+fetched.error); continue; }
+    if(fetched.text) pages.push({url:fetched.finalUrl||origin+path,html:fetched.text});
+  }
+  if(!pages.length) return {ok:false,blocked:false,error:'No readable public business pages found.',pagesChecked,warnings};
+  const emailMap=new Map(),phoneMap=new Map(),whatsappMap=new Map(),socialMap=new Map(),techMap=new Map();
+  let companyName=null,companyNameSource=null,companyNameConfidence=0,description=null;
+  for(const page of pages){
+    const data=extractWebsiteIntelPage(page.html,page.url);
+    for(const item of data.emails) if(!emailMap.has(item.email)) emailMap.set(item.email,item);
+    for(const item of data.phoneNumbers) if(!phoneMap.has(item.value)) phoneMap.set(item.value,item);
+    for(const item of data.whatsappNumbers) if(!whatsappMap.has(item.value)) whatsappMap.set(item.value,item);
+    for(const item of data.socialLinks) if(!socialMap.has(item.url)) socialMap.set(item.url,item);
+    for(const item of data.technologies) if(!techMap.has(item.name)) techMap.set(item.name,item);
+    if(data.companyNameConfidence>companyNameConfidence){
+      companyName=data.companyName; companyNameSource=data.companyNameSource; companyNameConfidence=data.companyNameConfidence;
+    }
+    if(!description&&data.description) description=data.description;
+  }
+  const intel={
+    id:'wi-'+domain.replace(/[^a-z0-9.-]/g,'_'),business:companyName||domain,domain,
+    companyName,companyNameSource,companyNameConfidence,description,
+    emails:[...emailMap.values()].slice(0,25),
+    phoneNumbers:[...phoneMap.values()].slice(0,15),
+    whatsappNumbers:[...whatsappMap.values()].slice(0,8),
+    socialLinks:[...socialMap.values()].slice(0,30),
+    technologies:[...techMap.values()].slice(0,30),
+    sourcePages:pages.map(p=>p.url),pagesChecked,scannedAt:now()
+  };
+  try{
+    await env.DB.prepare("INSERT INTO website_intel(id,domain,business,company_name,company_name_source,company_name_confidence,description,emails_json,phones_json,whatsapp_json,socials_json,technologies_json,source_pages_json,scanned_at,owner_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?, 'owner') ON CONFLICT(owner_id,domain) DO UPDATE SET id=excluded.id,business=excluded.business,company_name=excluded.company_name,company_name_source=excluded.company_name_source,company_name_confidence=excluded.company_name_confidence,description=excluded.description,emails_json=excluded.emails_json,phones_json=excluded.phones_json,whatsapp_json=excluded.whatsapp_json,socials_json=excluded.socials_json,technologies_json=excluded.technologies_json,source_pages_json=excluded.source_pages_json,scanned_at=excluded.scanned_at")
+      .bind(intel.id,domain,intel.business,companyName,companyNameSource,companyNameConfidence,description,
+        JSON.stringify(intel.emails),JSON.stringify(intel.phoneNumbers),JSON.stringify(intel.whatsappNumbers),
+        JSON.stringify(intel.socialLinks),JSON.stringify(intel.technologies),JSON.stringify(intel.sourcePages),intel.scannedAt).run();
+  }catch(e){
+    return {ok:false,blocked:false,error:'Website Intelligence database is not migrated yet. Apply migration 0006_website_intelligence.sql before deploying this Worker.'};
+  }
+  return {ok:true,intel,warnings,totals:{
+    pagesScanned:pages.length,emails:intel.emails.length,phones:intel.phoneNumbers.length,
+    whatsapp:intel.whatsappNumbers.length,socialLinks:intel.socialLinks.length,technologies:intel.technologies.length
+  },notice:'Public business-website information only. No Fiverr buyer/seller, LinkedIn, or marketplace profile pages are fetched.'};
+}
+const intelHits=new Map();
+function intelLimited(ip){
+  const t=Date.now(),rows=(intelHits.get(ip)||[]).filter(x=>t-x<60000);
+  rows.push(t);intelHits.set(ip,rows);return rows.length>6;
+}
+
 const finderHits=new Map();
 function finderLimited(ip){ const t=Date.now(); const r=(finderHits.get(ip)||[]).filter(x=>t-x<60000); r.push(t); finderHits.set(ip,r); return r.length>20; }
 
@@ -653,6 +849,14 @@ async function handle(req,env){
           if(finderLimited(req.headers.get('cf-connecting-ip')||'local')) return json({error:'too many contact finder runs, wait a minute'},429);
           const signalId=typeof body.signalId==='string'&&body.signalId?body.signalId.slice(0,80):null;
           return json(await runContactFinder(env,urls,fetch,signalId));
+        }
+        if(path==='/api/website-intel'){
+          const target=String(body.url||'').trim();
+          if(!target) return json({error:'business website URL required'},400);
+          const ip=req.headers.get('cf-connecting-ip')||'local';
+          if(intelLimited(ip)) return json({error:'too many Website Intelligence scans, wait a minute'},429);
+          const result=await runWebsiteIntel(env,target,fetch);
+          return json(result,result.ok?200:(result.blocked?403:400));
         }
         if(path==='/api/profile-finder'){
           // Manual per-lead check. CSRF already enforced above for all writes.
