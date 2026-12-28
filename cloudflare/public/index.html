@@ -1623,7 +1623,7 @@
         { id: 'finance', name: 'Finance', icon: 'wallet', subcategories: ['Accounting & Bookkeeping','Tax Consulting','Financial Modeling','Fractional CFO','Corporate Finance','Payroll Management','Audit & Risk'] }
       ];
 
-      const BLOCKED_DOMAINS = ['fiverr.com','upwork.com','freelancer.com','peopleperhour.com','toptal.com','guru.com','99designs.com','kwork.com'];
+      const BLOCKED_DOMAINS = ['fiverr.com','upwork.com','freelancer.com','peopleperhour.com','toptal.com','guru.com','99designs.com','kwork.com','linkedin.com','facebook.com','instagram.com','x.com','twitter.com'];
       const STORAGE_KEY = 'signaldesk_state_v3';
 
       // Stylized Fiverr-inspired 3D PFP palette (automatically replaced if buyerAvatarUrl is provided by live scraper)
@@ -1795,9 +1795,9 @@
         focusedIndex: -1, drawerOpen: false, botRunning: false, hasAnimatedKpis: false,
         pendingFilters: { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest' },
         doneFilters: { search:'', date:'all' },
-        categorySearch: '', expandedCategoryId: 'digital-marketing',
+        categorySearch: '', expandedCategoryId: 'digital-marketing', closedCategoryIds: {},
         selectedIds: [], saveFilterOpen: false, pitchModes: {},
-        statsRange: 'all', activityFilter: 'all', finderError: '', finderResult: null
+        statsRange: 'all', activityFilter: 'all', finderError: '', finderResult: null, finderResults: null, finderBusy: false, finderSignalId: null, finderUrls: ''
       };
 
       let charts = {}, undoTimer = null, scanTimer = null;
@@ -1890,14 +1890,11 @@
 
       function getSignalContact(sig) {
         if (!sig) return { email:null, website:null, optedOut:false, sourceUrl:null };
-        const cleanBuyer = (sig.buyerName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        const matched = state.contacts.find(c => {
-          const dom = (c.domain || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          const biz = (c.business || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-          return (sig.contactEmail && c.email === sig.contactEmail) || (cleanBuyer && (dom.includes(cleanBuyer.slice(0, 8)) || biz.includes(cleanBuyer.slice(0, 8))));
-        });
+        // Exact link only: contact saved for this lead, or exact email match. Never fuzzy/guessed.
+        const matched = state.contacts.find(c => c.signalId === sig.id)
+          || (sig.contactEmail ? state.contacts.find(c => c.email === sig.contactEmail) : null);
         if (matched) return { email:matched.email, website:sig.contactWebsite || ('https://' + matched.domain), optedOut:!!matched.optedOut, sourceUrl:matched.sourceUrl || null };
-        return { email:sig.contactEmail || null, website:sig.contactWebsite || null, optedOut:false, sourceUrl:sig.contactWebsite || null };
+        return { email:sig.contactEmail || null, website:sig.contactWebsite || null, optedOut:false, sourceUrl:sig.contactSourceUrl || sig.contactWebsite || null };
       }
 
       function buildOutreachDraft(sig, angle = 'audit') {
@@ -2059,118 +2056,57 @@
         if (bd) bd.classList.remove('open'); if (dr) dr.classList.remove('open');
       }
 
-      function openConnectModal(signalId) {
+      function openContactPanel(signalId) {
         const sig = getAllSignals().find(s => s.id === signalId);
         if (!sig) return;
         const ct = getSignalContact(sig);
-        const draft = buildOutreachDraft(sig);
-        const mailtoHref = ct.email && !ct.optedOut ? `mailto:${encodeURIComponent(ct.email)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}` : '';
-
+        const sellerProfileUrl = sig.sellerProfileUrl || (sig.sellerName ? 'https://www.fiverr.com/' + String(sig.sellerName).replace(/^@/, '') : null);
+        const linkRow = (label, url, icon) => url ? `
+              <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="flex items-center justify-between gap-3 rounded-2xl border border-line bg-obsidian/60 px-3.5 py-3 hover:border-limeacid/60 transition-colors">
+                <span class="flex items-center gap-2.5 min-w-0"><i data-lucide="${icon}" class="w-4 h-4 text-limeacid shrink-0"></i><span class="min-w-0"><span class="block text-[13px] font-bold text-white">${label}</span><span class="block text-[11.5px] text-muted truncate">${escapeHtml(url)}</span></span></span>
+                <i data-lucide="external-link" class="w-3.5 h-3.5 text-muted shrink-0"></i>
+              </a>` : '';
         const box = document.getElementById('connect-modal-content');
         box.innerHTML = `
           <div class="surface-lime hatch-lime rounded-none rounded-t-[26px] p-5 flex items-start justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               ${renderBuyerPfp(sig, 48, 'border-2 border-obsidian')}
               <div class="min-w-0">
-                <div class="font-display text-[11px] font-bold uppercase tracking-wider text-obsidian/70">Direct Connect &amp; Mail</div>
+                <div class="font-display text-[11px] font-bold uppercase tracking-wider text-obsidian/70">Contact</div>
                 <h3 class="font-display text-[20px] font-bold text-obsidian truncate">${escapeHtml(sig.buyerName)}</h3>
                 <div class="text-[12px] text-obsidian/75 truncate">${escapeHtml(sig.subcategory)} · ${escapeHtml(sig.sellerName)}</div>
               </div>
             </div>
             <button type="button" id="connect-close-btn" class="w-9 h-9 rounded-full bg-obsidian/15 hover:bg-obsidian/25 text-obsidian flex items-center justify-center shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
           </div>
-          <div class="p-5 flex flex-col gap-3.5 bg-[#141518]">
-            <div class="flex flex-wrap items-center gap-2 text-[12px]">
-              ${sig.buyerProfileUrl ? `<a href="${escapeHtml(sig.buyerProfileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-dark h-9 px-3.5 inline-flex items-center gap-1.5"><i data-lucide="user" class="w-3.5 h-3.5 text-limeacid"></i><span>Fiverr Profile</span></a>` : ''}
-              ${ct.website ? `<a href="${escapeHtml(ct.website)}" target="_blank" rel="noopener noreferrer" class="btn-dark h-9 px-3.5 inline-flex items-center gap-1.5"><i data-lucide="globe" class="w-3.5 h-3.5 text-limeacid"></i><span>Website</span></a>` : ''}
-              ${ct.email ? `<button type="button" data-copy-email="${escapeHtml(ct.email)}" class="btn-dark h-9 px-3.5 inline-flex items-center gap-1.5 font-mono"><i data-lucide="copy" class="w-3.5 h-3.5"></i><span>${escapeHtml(ct.email)}</span></button>` : `<button type="button" id="connect-find-email-btn" class="btn-dark h-9 px-3.5 inline-flex items-center gap-1.5"><i data-lucide="search" class="w-3.5 h-3.5 text-limeacid"></i><span>Find Email</span></button>`}
-            </div>
-            ${ct.optedOut ? `<div class="rounded-2xl bg-red-500/15 border border-red-400/30 text-red-200 px-3.5 py-2.5 text-[12.5px] font-semibold">This contact is on the opt-out list — direct email sending is disabled.</div>` : ''}
-            ${sig.price != null ? (() => {
-              const pMode = (ui.pitchModes && ui.pitchModes[sig.id]) || ((sig.price || 0) <= 60 ? 'hourly' : 'fixed');
-              const pc = computePitchPrice(sig.price, pMode);
-              return `
-                <div class="rounded-xl border border-line bg-obsidian/60 p-3 flex flex-col gap-2">
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="text-[11.5px] font-semibold text-white">
-                      Current <span class="font-mono">$${pc.price}${pc.isHourly ? '/hr' : ''}</span>
-                      <span class="text-muted mx-1">${ARROW_R}</span>
-                      Pitch <span class="font-mono font-bold text-limeacid">$${pc.safeLow}–$${pc.safeHigh}${pc.isHourly ? '/hr' : ''}</span>
-                    </div>
-                    <button type="button" id="connect-insert-price" class="btn-dark h-7 px-2.5 text-[11px] font-bold">+ Insert Price</button>
-                  </div>
-                  ${pc.belowFloor ? `<div class="floor-warn text-[11px] py-1.5 px-2.5"><i data-lucide="alert-triangle" class="w-3.5 h-3.5 shrink-0 mt-0.5"></i><span>Clamped to floor min $${pc.floor}${pc.isHourly ? '/hr' : ''}.</span></div>` : ''}
-                </div>
-              `;
-            })() : ''}
-            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pitch angle">
-              <span class="text-[10px] font-bold uppercase tracking-wider text-muted mr-1">Angle</span>
-              <button type="button" data-pitch-angle="audit" class="pitch-tab active">Audit Offer</button>
-              <button type="button" data-pitch-angle="direct" class="pitch-tab">Direct Fix</button>
-              <button type="button" data-pitch-angle="value" class="pitch-tab">ROI Switch</button>
-            </div>
-            <div class="flex flex-col gap-2">
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted">Subject</label>
-              <input id="connect-subject" type="text" value="${escapeHtml(draft.subject)}" class="w-full h-11 px-3.5 rounded-xl bg-obsidian border border-line focus:border-limeacid text-[13px] text-white focus:outline-none" />
-              <label class="text-[11px] font-bold uppercase tracking-wider text-muted mt-1">Message (auto-filled from Settings)</label>
-              <textarea id="connect-body" rows="5" class="w-full p-3.5 rounded-xl bg-obsidian border border-line focus:border-limeacid text-[13px] text-white leading-relaxed focus:outline-none">${escapeHtml(draft.body)}</textarea>
-            </div>
-            <div class="pt-1 flex flex-wrap items-center justify-between gap-2">
-              <button type="button" id="connect-copy-pitch" class="btn-dark h-10 px-4 text-[13px] inline-flex items-center gap-1.5"><i data-lucide="copy" class="w-4 h-4"></i><span>Copy Pitch</span></button>
-              <div class="flex items-center gap-2">
-                ${sig.status === 'pending' ? `<button type="button" data-connect-done="${escapeHtml(sig.id)}" class="btn-dark h-10 px-4 text-[13px] inline-flex items-center gap-1.5"><i data-lucide="check" class="w-4 h-4 text-limeacid"></i><span>Done</span></button>` : ''}
-                ${mailtoHref
-                  ? `<a id="connect-mailto-link" href="${mailtoHref}" class="btn-lime h-10 px-5 text-[13px] inline-flex items-center gap-1.5"><i data-lucide="mail" class="w-4 h-4"></i><span>Open Mail App</span></a>`
-                  : `<button type="button" disabled class="h-10 px-5 rounded-full bg-white/10 text-white/40 text-[13px] font-semibold cursor-not-allowed inline-flex items-center gap-1.5"><i data-lucide="mail" class="w-4 h-4"></i><span>${ct.optedOut ? 'Opted Out' : 'No Email'}</span></button>`}
+          <div class="p-5 flex flex-col gap-3 bg-[#141518]">
+            <div class="text-[12px] text-muted leading-relaxed">Public links only. Buyer email and phone are never guessed or harvested, and there is no off-platform pitch automation.</div>
+            ${linkRow('Buyer Fiverr profile', sig.buyerProfileUrl, 'user')}
+            ${linkRow('Seller Fiverr profile', sellerProfileUrl, 'store')}
+            ${linkRow('Seller gig', sig.gigUrl, 'briefcase')}
+            ${ct.optedOut ? `<div class="rounded-2xl bg-red-500/15 border border-red-400/30 text-red-200 px-3.5 py-2.5 text-[12.5px] font-semibold">This contact is on the opt-out list.</div>` : ''}
+            ${ct.email && !ct.optedOut ? `
+            <div class="rounded-2xl border border-limeacid/40 bg-obsidian/60 px-3.5 py-3 flex flex-col gap-1.5">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-muted">Saved public business contact</div>
+              <div class="flex items-center flex-wrap gap-2">
+                <span class="font-mono text-[13.5px] text-limeacid break-all">${escapeHtml(ct.email)}</span>
+                <button type="button" data-copy-email="${escapeHtml(ct.email)}" class="text-[12px] text-muted hover:text-white inline-flex items-center gap-1"><i data-lucide="copy" class="w-3 h-3"></i>Copy</button>
               </div>
-            </div>
+              ${ct.sourceUrl ? `<div class="text-[11.5px] text-muted">Source: <a href="${escapeHtml(ct.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-white/80 break-all">${escapeHtml(ct.sourceUrl)}</a></div>` : ''}
+            </div>` : `
+            <div class="rounded-2xl border border-line bg-obsidian/60 px-3.5 py-3.5 flex flex-col gap-2.5">
+              <div class="text-[13.5px] font-semibold text-white">No public contact found</div>
+              <div class="text-[12px] text-muted leading-relaxed">If you know this buyer's business website, the finder checks its public pages for a published business email.</div>
+              <button type="button" id="connect-find-email-btn" class="btn-lime h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5 self-start"><i data-lucide="search" class="w-4 h-4"></i><span>Find public contact</span></button>
+            </div>`}
           </div>
         `;
         document.getElementById('connect-backdrop').classList.add('open');
         document.getElementById('connect-modal').classList.remove('hidden');
         if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
-
-        const sync = () => {
-          const l = document.getElementById('connect-mailto-link');
-          if (!l || !ct.email || ct.optedOut) return;
-          l.href = `mailto:${encodeURIComponent(ct.email)}?subject=${encodeURIComponent(document.getElementById('connect-subject').value)}&body=${encodeURIComponent(document.getElementById('connect-body').value)}`;
-        };
-        document.getElementById('connect-subject').addEventListener('input', sync);
-        document.getElementById('connect-body').addEventListener('input', sync);
         document.getElementById('connect-close-btn').addEventListener('click', closeConnectModal);
-        box.querySelectorAll('[data-pitch-angle]').forEach(btn => {
-          btn.addEventListener('click', () => {
-            box.querySelectorAll('[data-pitch-angle]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            const nextDraft = buildOutreachDraft(sig, btn.getAttribute('data-pitch-angle'));
-            document.getElementById('connect-subject').value = nextDraft.subject;
-            document.getElementById('connect-body').value = nextDraft.body;
-            sync();
-          });
-        });
-        const ipBtn = document.getElementById('connect-insert-price');
-        if (ipBtn && sig.price != null) {
-          ipBtn.addEventListener('click', () => {
-            const pMode = (ui.pitchModes && ui.pitchModes[sig.id]) || ((sig.price || 0) <= 60 ? 'hourly' : 'fixed');
-            const pc = computePitchPrice(sig.price, pMode);
-            const ta = document.getElementById('connect-body');
-            if (ta) {
-              ta.value = ta.value.trim() + `\n\nSuggested starting rate: $${pc.safeLow}–$${pc.safeHigh}${pc.isHourly ? '/hr' : ''} (${pc.isHourly ? '$2–$3 below' : '$20–$30 below'} typical rates, transparent scope).`;
-              sync();
-              showToast('Suggested pitch price inserted');
-            }
-          });
-        }
-        document.getElementById('connect-copy-pitch').addEventListener('click', () => {
-          copyText(document.getElementById('connect-subject').value + '\n\n' + document.getElementById('connect-body').value, 'Pitch');
-          if (!sig.leadStage || sig.leadStage === 'new') { sig.leadStage = 'pitched'; saveState(); render(true); }
-        });
-        const mailLinkEl = document.getElementById('connect-mailto-link');
-        if (mailLinkEl) mailLinkEl.addEventListener('click', () => {
-          if (!sig.leadStage || sig.leadStage === 'new') { sig.leadStage = 'pitched'; saveState(); render(true); }
-        });
-        const fb = document.getElementById('connect-find-email-btn'); if (fb) fb.addEventListener('click', () => { closeConnectModal(); navigate('contacts'); });
-        const db = box.querySelector('[data-connect-done]'); if (db) db.addEventListener('click', () => { closeConnectModal(); markDoneAnimated(sig.id, null); });
+        const fb = document.getElementById('connect-find-email-btn');
+        if (fb) fb.addEventListener('click', () => { closeConnectModal(); ui.finderSignalId = sig.id; navigate('contacts'); setTimeout(() => { const t = document.getElementById('finder-urls-input'); if (t) t.focus(); }, 60); });
       }
       function closeConnectModal() {
         document.getElementById('connect-backdrop').classList.remove('open');
@@ -2227,23 +2163,33 @@
       }
 
       function normalizeDomain(input) { return (input || '').trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').split('/')[0].split('?')[0]; }
-      function runPublicEmailLookup(rawUrl) {
-        const domain = normalizeDomain(rawUrl);
-        ui.finderError = ''; ui.finderResult = null;
-        if (!domain || !domain.includes('.')) { ui.finderError = 'Please enter a valid business domain (e.g. brightdental.example).'; render(true); return; }
-        if (BLOCKED_DOMAINS.some(b => domain === b || domain.endsWith('.' + b))) { ui.finderError = 'This tool is blocked internally for Fiverr and marketplace domains.'; render(true); return; }
-        if (state.contacts.find(c => c.domain === domain && c.optedOut)) { ui.finderError = 'This domain is on the opt-out list and cannot be saved again.'; render(true); return; }
-        const ex = state.contacts.find(c => c.domain === domain);
-        if (ex) { ui.finderResult = { message:'Already saved: ' + ex.email }; render(true); return; }
-        const biz = domain.split('.')[0].replace(/[-_]/g,' ').replace(/\b\w/g, m => m.toUpperCase());
-        state.contacts.unshift({ id:'uct-' + Date.now(), business:biz, domain, email:'contact@' + domain, sourceUrl:'https://' + domain + '/contact', foundAt:new Date().toISOString(), optedOut:false });
-        saveState(); ui.finderResult = { message:'Saved demo public email contact@' + domain }; render(true);
-        showToast('Contact saved: ' + biz);
+      async function runPublicEmailLookup(rawUrls) {
+        const urls = String(rawUrls || '').split(/[\n,]+/).map(x => x.trim()).filter(Boolean);
+        ui.finderError = ''; ui.finderResult = null; ui.finderResults = null;
+        if (!urls.length) { ui.finderError = 'Enter at least one business website URL.'; render(true); return; }
+        if (urls.length > 5) { ui.finderError = 'Maximum 5 websites per run.'; render(true); return; }
+        ui.finderBusy = true; render(true);
+        try {
+          const res = await fetch('/api/contact-finder', { method:'POST',
+            headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') },
+            body: JSON.stringify({ urls, signalId: ui.finderSignalId || null }) });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || ('Finder failed (HTTP ' + res.status + ')'));
+          ui.finderResults = data.results || [];
+          const t = data.totals || {};
+          ui.finderResult = { message:'Done: ' + (t.found || 0) + ' public email(s) found, ' + (t.saved || 0) + ' saved, ' + (t.alreadySaved || 0) + ' already saved, ' + (t.blocked || 0) + ' blocked, ' + (t.errors || 0) + ' error(s).' };
+          try { const st = await (await fetch('/api/state')).json(); if (Array.isArray(st.contacts)) state.contacts = st.contacts; if (Array.isArray(st.signals)) state.signals = st.signals; } catch (e) {}
+          ui.finderSignalId = null;
+          showToast('Contact finder done: ' + (t.found || 0) + ' found');
+        } catch (e) {
+          ui.finderError = 'Contact finder needs the live backend. ' + String(e && e.message || e);
+        } finally { ui.finderBusy = false; render(true); }
       }
       function toggleOptOut(id) {
         const c = state.contacts.find(x => x.id === id);
         if (!c) return;
         c.optedOut = !c.optedOut; saveState(); render(true);
+        fetch('/api/contacts/optout', { method:'POST', headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') }, body: JSON.stringify({ id }) }).catch(() => {});
         showToast(c.optedOut ? c.business + ' opted out permanently' : c.business + ' opt-out removed');
       }
 
@@ -2309,8 +2255,6 @@
       function renderPendingRowCard(sig, idx) {
         const catName = getCategoryName(sig.categoryId);
         const ct = getSignalContact(sig);
-        const draft = buildOutreachDraft(sig);
-        const mailHref = ct.email && !ct.optedOut ? `mailto:${encodeURIComponent(ct.email)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}` : '';
         const isFocused = ui.view === 'pending' && idx === ui.focusedIndex;
         const isHigh = sig.score >= 80;
 
@@ -2368,16 +2312,13 @@
               </button>
             </div>
 
-            <!-- Action Bar: Profile + Connect + Direct Mail -->
+            <!-- Action Bar: Profile + Contact (public links only) -->
             <div class="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
                 ${sig.buyerProfileUrl ? `<a href="${escapeHtml(sig.buyerProfileUrl)}" target="_blank" rel="noopener noreferrer" data-stop-prop="1" class="btn-dark h-8 px-3 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="user" class="w-3.5 h-3.5 text-limeacid"></i><span>Profile</span></a>` : `<span class="h-8 px-3 rounded-full bg-white/5 text-white/35 font-mono text-[11px] inline-flex items-center">Profile: NO DATA</span>`}
-                <button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-dark h-8 px-3 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i><span>Connect</span></button>
-                ${mailHref
-                  ? `<a href="${mailHref}" data-stop-prop="1" class="btn-lime h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5"></i><span>Mail</span></a>`
-                  : `<button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-dark h-8 px-3 text-[12px] text-white/70 inline-flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5"></i><span>${ct.optedOut ? 'Opted Out' : 'Add Email'}</span></button>`}
+                <button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-lime h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="contact-round" class="w-3.5 h-3.5"></i><span>Contact</span></button>
               </div>
-              ${ct.email ? `<span class="text-[11px] font-mono text-white/45 truncate max-w-[200px] hidden sm:inline">${escapeHtml(ct.email)}</span>` : `<span class="text-[11px] font-mono text-white/30 hidden sm:inline">NO EMAIL</span>`}
+              ${ct.email && !ct.optedOut ? `<span class="text-[11px] font-mono text-white/45 truncate max-w-[200px] hidden sm:inline">${escapeHtml(ct.email)}</span>` : `<span class="text-[11px] font-mono text-white/30 hidden sm:inline">${ct.optedOut ? 'OPTED OUT' : 'NO PUBLIC CONTACT'}</span>`}
             </div>
           </article>
         `;
@@ -2615,8 +2556,6 @@
         const catName = getCategoryName(sig.categoryId);
         const isDone = sig.status === 'done';
         const ct = getSignalContact(sig);
-        const draft = buildOutreachDraft(sig);
-        const mailHref = ct.email && !ct.optedOut ? `mailto:${encodeURIComponent(ct.email)}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}` : '';
 
         const factRow = (lbl, html) => `
           <div class="p-3.5 rounded-2xl bg-panel border border-line">
@@ -2648,17 +2587,16 @@
             <!-- Buyer Profile & Direct Contact Buttons -->
             <section class="surface-3d p-4 flex flex-col gap-3">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="font-display text-[14px] font-bold uppercase text-white">Profile &amp; Direct Contact</h3>
+                <h3 class="font-display text-[14px] font-bold uppercase text-white">Profile &amp; Contact</h3>
                 ${ct.optedOut ? '<span class="tag-optout">Opted Out</span>' : ''}
               </div>
               <div class="text-[13px] flex flex-col gap-1">
-                <div><span class="text-muted">Email:</span> ${ct.email ? `<span class="font-mono text-limeacid">${escapeHtml(ct.email)}</span>` : noDataHtml()}</div>
-                <div><span class="text-muted">Website:</span> ${ct.website ? `<a href="${escapeHtml(ct.website)}" target="_blank" rel="noopener noreferrer" class="underline text-white">${escapeHtml(ct.website)}</a>` : noDataHtml()}</div>
+                <div><span class="text-muted">Public contact:</span> ${ct.email && !ct.optedOut ? `<span class="font-mono text-limeacid">${escapeHtml(ct.email)}</span>` : '<span class="text-white/70">No public contact found</span>'}</div>
+                ${ct.sourceUrl && ct.email ? `<div><span class="text-muted">Source:</span> <a href="${escapeHtml(ct.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-white break-all">${escapeHtml(ct.sourceUrl)}</a></div>` : ''}
               </div>
               <div class="flex flex-wrap gap-2">
                 ${sig.buyerProfileUrl ? `<a href="${escapeHtml(sig.buyerProfileUrl)}" target="_blank" rel="noopener noreferrer" class="btn-dark h-9 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="user" class="w-3.5 h-3.5 text-limeacid"></i><span>Fiverr Profile</span></a>` : ''}
-                <button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-dark h-9 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="message-square" class="w-3.5 h-3.5"></i><span>Connect / Pitch</span></button>
-                ${mailHref ? `<a href="${mailHref}" class="btn-lime h-9 px-4 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="mail" class="w-3.5 h-3.5"></i><span>Direct Mail</span></a>` : ''}
+                <button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-lime h-9 px-4 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="contact-round" class="w-3.5 h-3.5"></i><span>Contact</span></button>
               </div>
             </section>
 
@@ -2996,7 +2934,7 @@
             <div class="flex flex-col gap-3">
               ${filteredCats.length ? filteredCats.map(c => {
                 const count = mainCount[c.id] || 0;
-                const isOpen = q ? true : ui.expandedCategoryId === c.id;
+                const isOpen = q ? true : !(ui.closedCategoryIds && ui.closedCategoryIds[c.id]);
                 return `
                   <div class="surface-3d overflow-hidden">
                     <button type="button" data-toggle-cat="${escapeHtml(c.id)}" class="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/5 text-left transition-colors">
@@ -3070,6 +3008,7 @@
                       <div class="font-display text-[15px] font-bold text-white truncate">${escapeHtml(s.buyerName)}</div>
                       <div class="text-[12px] text-muted mt-0.5 tabular-nums">${escapeHtml(getCategoryName(s.categoryId))} · ${escapeHtml(s.sellerName)} · Done: ${escapeHtml(formatDateTime(s.doneAt))}</div>
                     </div>
+                    <button type="button" data-open-connect="${escapeHtml(s.id)}" class="btn-dark h-9 px-3.5 text-[12px] inline-flex items-center gap-1.5 shrink-0"><i data-lucide="contact-round" class="w-3.5 h-3.5 text-limeacid"></i><span class="hidden sm:inline">Contact</span></button>
                     <button type="button" data-untick="${escapeHtml(s.id)}" class="btn-dark h-9 px-3.5 text-[12px] inline-flex items-center gap-1.5 shrink-0"><i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Untick</span></button>
                   </div>
                 `).join('')}
@@ -3081,26 +3020,58 @@
 
       function renderContacts() {
         const contacts = getAllContacts();
+        const lead = ui.finderSignalId ? getAllSignals().find(s => s.id === ui.finderSignalId) : null;
+        const statusChip = (st) => st === 'found' ? '<span class="tag-inline">Found</span>'
+          : st === 'blocked' ? '<span class="tag-optout">Blocked</span>'
+          : st === 'suppressed' ? '<span class="tag-optout">Opted out</span>'
+          : st === 'none' ? '<span class="tag-inline">None found</span>' : '<span class="tag-optout">Error</span>';
         return `
           <div class="flex flex-col gap-5 max-w-[1000px]">
             <section class="surface-lime hatch-lime p-5 flex flex-col gap-3">
-              <div>
-                <h2 class="font-display text-[22px] font-bold uppercase text-obsidian">Public Email Finder</h2>
-                <p class="text-[13px] font-medium text-obsidian/80 mt-0.5">Enter the business's own website URL — any public email is saved with its source link.</p>
+              <div class="flex items-start gap-3">
+                <span class="w-11 h-11 rounded-2xl bg-obsidian text-limeacid flex items-center justify-center shrink-0">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m2 7 10 7L22 7"/></svg>
+                </span>
+                <div>
+                  <h2 class="font-display text-[22px] font-bold uppercase text-obsidian">Public Business Contact Finder</h2>
+                  <p class="text-[13px] font-medium text-obsidian/80 mt-0.5">Enter business website URLs (one per line, maximum 5). Only emails the business itself publishes on its own site are saved, with the source page.</p>
+                </div>
               </div>
-              <form id="email-finder-form" class="flex flex-col sm:flex-row gap-2.5">
-                <input id="finder-url-input" type="text" placeholder="https://example-business.com" class="flex-1 h-12 px-4 rounded-full bg-white text-obsidian text-[14px] font-medium placeholder:text-neutral-400 focus:outline-none shadow-sm" />
-                <button type="submit" class="h-12 px-6 rounded-full bg-obsidian text-limeacid hover:bg-neutral-900 text-[13px] font-bold inline-flex items-center justify-center gap-2 shrink-0"><i data-lucide="search" class="w-4 h-4"></i><span>Find Email</span></button>
+              ${lead ? `<div class="rounded-2xl bg-obsidian text-limeacid px-4 py-2.5 text-[13px] font-semibold flex items-center justify-between gap-2"><span>Finding for lead: ${escapeHtml(lead.buyerName)} — saved contacts will link to this lead.</span><button type="button" id="finder-clear-lead" class="text-white/70 hover:text-white text-[12px] font-bold shrink-0">Clear</button></div>` : ''}
+              <form id="email-finder-form" class="flex flex-col gap-2.5">
+                <label for="finder-urls-input" class="text-[11px] font-bold uppercase tracking-wider text-obsidian/70">Business website URLs</label>
+                <textarea id="finder-urls-input" rows="4" placeholder="https://brightbakery.com" class="w-full px-4 py-3 rounded-3xl bg-white text-obsidian text-[14px] font-medium placeholder:text-neutral-400 focus:outline-none shadow-sm resize-y">${escapeHtml(ui.finderUrls || '')}</textarea>
+                <button type="submit" ${ui.finderBusy ? 'disabled' : ''} class="h-12 px-6 rounded-full bg-obsidian text-limeacid hover:bg-neutral-900 text-[13px] font-bold inline-flex items-center justify-center gap-2 self-start ${ui.finderBusy ? 'opacity-60 cursor-wait' : ''}"><i data-lucide="search" class="w-4 h-4"></i><span>${ui.finderBusy ? 'Finding...' : 'Find public contacts'}</span></button>
               </form>
-              <div class="text-[11px] font-medium text-obsidian/70">Blocked on Fiverr and marketplaces. Live cross-site fetching runs on the backend (demo lookup in preview).</div>
+              <div class="text-[11.5px] font-medium text-obsidian/75 leading-relaxed">Legal rules: business's own website only, home and contact pages only, robots.txt respected. Marketplace and social sites (Fiverr, Upwork, LinkedIn, Facebook, Instagram, X) are blocked. Emails are never guessed or de-obfuscated, and opted-out contacts are never saved again.</div>
               ${ui.finderError ? `<div class="rounded-2xl bg-obsidian text-red-300 px-4 py-2.5 text-[13px] font-semibold">${escapeHtml(ui.finderError)}</div>` : ''}
               ${ui.finderResult ? `<div class="rounded-2xl bg-obsidian text-limeacid px-4 py-2.5 text-[13px] font-semibold">${escapeHtml(ui.finderResult.message)}</div>` : ''}
+              ${Array.isArray(ui.finderResults) && ui.finderResults.length ? `
+              <div class="flex flex-col gap-2">
+                ${ui.finderResults.map(r => `
+                <div class="rounded-2xl bg-obsidian px-4 py-3 flex flex-col gap-1.5">
+                  <div class="flex items-center flex-wrap gap-2">
+                    <span class="font-display text-[13.5px] font-bold text-white break-all">${escapeHtml(r.site || r.url)}</span>
+                    ${statusChip(r.status)}
+                    ${r.pagesChecked && r.pagesChecked.length ? `<span class="text-[11px] text-muted">Pages checked: ${escapeHtml(r.pagesChecked.join(', '))}</span>` : ''}
+                  </div>
+                  ${r.blocked ? `<div class="text-[12.5px] text-red-300">${escapeHtml(r.blocked)}</div>` : ''}
+                  ${(r.errors || []).map(e => `<div class="text-[12.5px] text-red-300">${escapeHtml(e)}</div>`).join('')}
+                  ${(r.found || []).map(f => `
+                    <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px]">
+                      <span class="font-mono text-limeacid break-all">${escapeHtml(f.email)}</span>
+                      <span class="text-[11px] text-muted">${f.suppressed ? 'opted out, not saved' : f.alreadySaved ? 'already saved' : 'saved'}</span>
+                      <span class="text-[11.5px] text-muted">Source: <a href="${escapeHtml(f.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline text-white/80 break-all">${escapeHtml(f.sourceUrl)}</a></span>
+                    </div>`).join('')}
+                  ${r.status === 'none' ? '<div class="text-[12.5px] text-muted">No public email published on the checked pages.</div>' : ''}
+                </div>`).join('')}
+              </div>` : ''}
             </section>
 
             <section class="surface-3d overflow-hidden">
               <div class="px-5 py-3.5 border-b border-line flex items-center justify-between">
                 <h3 class="font-display text-[16px] font-bold uppercase text-white">Saved Contacts <span class="text-muted text-[12px] font-mono">(${contacts.length})</span></h3>
-                <button type="button" id="export-contacts-csv" class="btn-dark h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5 text-limeacid"></i>CSV</button>
+                <button type="button" id="export-contacts-csv" class="btn-dark h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="download" class="w-3.5 h-3.5 text-limeacid"></i>Export CSV</button>
               </div>
               ${contacts.length ? `<div class="divide-y divide-line">${contacts.map(c => `
                 <div class="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 ${c.optedOut ? 'opacity-60' : ''}">
@@ -3400,7 +3371,7 @@
             <section class="surface-3d p-5 flex flex-col gap-3.5">
               <div>
                 <h2 class="font-display text-[15px] font-bold uppercase text-white">Outreach &amp; Pitch Defaults</h2>
-                <p class="text-[12px] text-muted mt-0.5">Auto-fills every time you click Connect or Mail on an unhappy repeat buyer.</p>
+                <p class="text-[12px] text-muted mt-0.5">Your own notes/template. Contact panel shows public links only, with no pitch automation.</p>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div class="flex flex-col gap-1">
@@ -3584,7 +3555,9 @@
         const cSearch = document.getElementById('cat-search'); if (cSearch) cSearch.addEventListener('input', e => { ui.categorySearch = e.target.value; const pos = e.target.selectionStart; render(true); const n = document.getElementById('cat-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } });
         const dSearch = document.getElementById('done-search'); if (dSearch) dSearch.addEventListener('input', e => { ui.doneFilters.search = e.target.value; const pos = e.target.selectionStart; render(true); const n = document.getElementById('done-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } });
         const dDate = document.getElementById('done-date-filter'); if (dDate) dDate.addEventListener('change', e => { ui.doneFilters.date = e.target.value; render(true); });
-        const ff = document.getElementById('email-finder-form'); if (ff) ff.addEventListener('submit', e => { e.preventDefault(); runPublicEmailLookup(document.getElementById('finder-url-input').value); });
+        const ff = document.getElementById('email-finder-form'); if (ff) ff.addEventListener('submit', e => { e.preventDefault(); runPublicEmailLookup(document.getElementById('finder-urls-input').value); });
+        const fta = document.getElementById('finder-urls-input'); if (fta) fta.addEventListener('input', e => { ui.finderUrls = e.target.value; });
+        const fcl = document.getElementById('finder-clear-lead'); if (fcl) fcl.addEventListener('click', () => { ui.finderSignalId = null; render(true); });
         const ar = document.getElementById('activity-run-now'); if (ar) ar.addEventListener('click', simulateBotRun);
         const si = document.getElementById('set-interval'); if (si) si.addEventListener('change', e => { settingsDraft.intervalHours = parseInt(e.target.value, 10); render(true); });
         document.querySelectorAll('input[name="reportMode"]').forEach(r => r.addEventListener('change', e => { settingsDraft.reportMode = e.target.value; render(true); }));
@@ -3619,7 +3592,7 @@
         if (e.target.closest('[data-mobile-fab]')) { simulateBotRun(); return; }
         const mb = e.target.closest('[data-mobile-nav]'); if (mb) { const t = mb.getAttribute('data-mobile-nav'); t === 'more' ? openMoreSheet() : navigate(t); return; }
         const qs = e.target.closest('[data-quick-score]'); if (qs) { ui.pendingFilters.score = qs.getAttribute('data-quick-score') === '0' ? 'all' : qs.getAttribute('data-quick-score'); navigate('pending'); return; }
-        const cb = e.target.closest('[data-open-connect]'); if (cb) { e.stopPropagation(); openConnectModal(cb.getAttribute('data-open-connect')); return; }
+        const cb = e.target.closest('[data-open-connect]'); if (cb) { e.stopPropagation(); openContactPanel(cb.getAttribute('data-open-connect')); return; }
         const mk = e.target.closest('[data-mark-done]'); if (mk) { e.stopPropagation(); markDoneAnimated(mk.getAttribute('data-mark-done'), mk); return; }
         const ut = e.target.closest('[data-untick]'); if (ut) { e.stopPropagation(); untickSignal(ut.getAttribute('data-untick'), false); return; }
         const fd = e.target.closest('[data-open-full-detail]'); if (fd) { openDetail(fd.getAttribute('data-open-full-detail'), true); return; }
@@ -3730,21 +3703,18 @@
         const tc = e.target.closest('[data-toggle-cat]');
         if (tc) {
           const id = tc.getAttribute('data-toggle-cat');
-          const wasOpen = ui.expandedCategoryId === id;
-          // Close all smoothly in place
-          document.querySelectorAll('[data-acc-body].open').forEach(el => el.classList.remove('open'));
-          document.querySelectorAll('[data-acc-chev].open').forEach(el => el.classList.remove('open'));
-          document.querySelectorAll('[data-acc-icon]').forEach(el => {
-            el.classList.remove('bg-limeacid', 'text-obsidian');
-            el.classList.add('bg-white/10', 'text-limeacid');
-          });
+          ui.closedCategoryIds = ui.closedCategoryIds || {};
+          const wasOpen = !ui.closedCategoryIds[id];
+          const body = document.querySelector(`[data-acc-body="${CSS.escape(id)}"]`);
+          const chev = document.querySelector(`[data-acc-chev="${CSS.escape(id)}"]`);
+          const icon = document.querySelector(`[data-acc-icon="${CSS.escape(id)}"]`);
           if (wasOpen) {
-            ui.expandedCategoryId = null;
+            ui.closedCategoryIds[id] = true;
+            if (body) body.classList.remove('open');
+            if (chev) chev.classList.remove('open');
+            if (icon) { icon.classList.remove('bg-limeacid', 'text-obsidian'); icon.classList.add('bg-white/10', 'text-limeacid'); }
           } else {
-            ui.expandedCategoryId = id;
-            const body = document.querySelector(`[data-acc-body="${CSS.escape(id)}"]`);
-            const chev = document.querySelector(`[data-acc-chev="${CSS.escape(id)}"]`);
-            const icon = document.querySelector(`[data-acc-icon="${CSS.escape(id)}"]`);
+            delete ui.closedCategoryIds[id];
             if (body) body.classList.add('open');
             if (chev) chev.classList.add('open');
             if (icon) { icon.classList.remove('bg-white/10', 'text-limeacid'); icon.classList.add('bg-limeacid', 'text-obsidian'); }
