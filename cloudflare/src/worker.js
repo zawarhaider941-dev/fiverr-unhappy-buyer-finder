@@ -13,6 +13,23 @@ const CAT_MAP = {
 };
 const json = (o, s=200) => new Response(JSON.stringify(o), {status:s, headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 const now = () => new Date().toISOString();
+const SEC_HEADERS={'x-frame-options':'DENY','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()','strict-transport-security':'max-age=31536000; includeSubDomains','content-security-policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};
+function withSec(res){ const h=new Headers(res.headers); for(const [k,v] of Object.entries(SEC_HEADERS)) h.set(k,v); h.delete('access-control-allow-origin'); return new Response(res.body,{status:res.status,statusText:res.statusText,headers:h}); }
+const enc=new TextEncoder();
+async function hmac(secret,msg){ const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']); const sig=await crypto.subtle.sign('HMAC',key,enc.encode(msg)); return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); }
+async function sha(t){ const d=await crypto.subtle.digest('SHA-256',enc.encode(t)); return [...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join(''); }
+async function safeEqual(a,b){ if(!a||!b) return false; const [ha,hb]=await Promise.all([sha(String(a)),sha(String(b))]); let diff=ha.length^hb.length; for(let i=0;i<ha.length;i++) diff|=ha.charCodeAt(i)^hb.charCodeAt(i); return diff===0; }
+function cookieVal(req,name){ const c=req.headers.get('cookie')||''; for(const p of c.split(';')){ const [k,...v]=p.trim().split('='); if(k===name) return v.join('='); } return null; }
+async function sessionOk(req,env){
+  if(!env.SESSION_SECRET) return false;
+  const tok=cookieVal(req,'sd_session'); if(!tok) return false;
+  const [exp,sig]=tok.split('.'); if(!exp||!sig||Number(exp)<Date.now()) return false;
+  return safeEqual(sig, await hmac(env.SESSION_SECRET,'owner.'+exp));
+}
+const loginFails=new Map();
+function loginBlocked(ip){ const r=loginFails.get(ip); return r && r.lockUntil>Date.now(); }
+function loginFail(ip){ const r=loginFails.get(ip)||{n:0,lockUntil:0}; r.n++; if(r.n>=5){r.lockUntil=Date.now()+15*60*1000; r.n=0;} loginFails.set(ip,r); }
+
 export function parsePrice(p){
   if(p==null||p==='') return {text:null,value:null};
   if(typeof p==='number') return {text:'$'+p,value:p};
@@ -100,10 +117,33 @@ function authed(req,env){
   const t=env.BOT_TOKEN; if(!t) return false;
   return (req.headers.get('authorization')||'')==='Bearer '+t;
 }
-export default {
-  async fetch(req,env){
+async function handle(req,env){
     const url=new URL(req.url); const path=url.pathname;
     try{
+      const origin=req.headers.get('origin');
+      if(origin && origin!==url.origin) return json({error:'cross-origin blocked'},403);
+      if(path==='/api/login'&&req.method==='POST'){
+        const ip=req.headers.get('cf-connecting-ip')||'local';
+        if(loginBlocked(ip)) return json({error:'too many attempts, try later'},429);
+        const body=await req.json().catch(()=>({}));
+        if(!env.APP_PASSWORD||!env.SESSION_SECRET) return json({error:'app password not configured'},503);
+        if(!(await safeEqual(body.password||'',env.APP_PASSWORD))){ loginFail(ip); return json({error:'wrong password'},401); }
+        loginFails.delete(ip);
+        const exp=String(Date.now()+30*24*3600*1000);
+        const tok=exp+'.'+await hmac(env.SESSION_SECRET,'owner.'+exp);
+        return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json','cache-control':'no-store','set-cookie':'sd_session='+tok+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000'}});
+      }
+      if(path==='/api/logout'&&req.method==='POST'){
+        return new Response(JSON.stringify({ok:true}),{headers:{'content-type':'application/json','set-cookie':'sd_session=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0'}});
+      }
+      if(path==='/api/me'&&req.method==='GET'){
+        return (await sessionOk(req,env)) ? json({ok:true,owner:true}) : json({error:'login required'},401);
+      }
+      const botRoute=(path==='/api/signals'||path==='/api/runs')&&req.method==='POST';
+      if(path.startsWith('/api/')&&path!=='/api/health'&&!botRoute){
+        if(!(await sessionOk(req,env))) return json({error:'login required'},401);
+      }
+
       if(path==='/api/health') return json({ok:true,service:'signaldesk',time:now()});
       if(path==='/api/state'&&req.method==='GET'){ const st=await getState(env); return json({...st,stats:statsOf(st)}); }
       if(path==='/api/stats'&&req.method==='GET'){ return json(statsOf(await getState(env))); }
@@ -169,5 +209,5 @@ export default {
       if(env.ASSETS) return env.ASSETS.fetch(req);
       return json({error:'not found'},404);
     }catch(e){ return json({error:String(e&&e.message||e)},500); }
-  }
-};
+}
+export default { async fetch(req,env){ return withSec(await handle(req,env)); } };

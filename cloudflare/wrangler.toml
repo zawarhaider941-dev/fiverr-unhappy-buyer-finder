@@ -11,5 +11,5 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "signaldesk-db"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "be4101c8-49bd-4108-b00a-21f7f4e11ba9"
 migrations_dir = "migrations"

@@ -20,13 +20,15 @@ function makeEnv() {
       return stmt;
     },
   };
-  return { DB, BOT_TOKEN: 'test-token', ASSETS: { fetch: async () => new Response('<html>SignalDesk</html>', { headers: { 'content-type': 'text/html' } }) } };
+  return { DB, BOT_TOKEN: 'test-token', APP_PASSWORD: 'test-pass-123', SESSION_SECRET: 'test-session-secret', ASSETS: { fetch: async () => new Response('<html>SignalDesk</html>', { headers: { 'content-type': 'text/html' } }) } };
 }
-const req = (path, opts = {}) => new Request('https://signaldesk.example' + path, opts);
+let COOKIE='';
+const req = (path, opts = {}) => new Request('https://signaldesk.example' + path, {...opts, headers:{...(opts.headers||{}), ...(COOKIE?{cookie:COOKIE}:{})}});
 const post = (path, body, token) => req(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+async function login(env){ COOKIE=''; const r=await worker.fetch(post('/api/login',{password:'test-pass-123'}),env); assert.equal(r.status,200); COOKIE=(r.headers.get('set-cookie')||'').split(';')[0]; assert.match(COOKIE,/^sd_session=/); return r; }
 
 test('seed: 7 real pending + 11 sample labelled', async () => {
-  const env = makeEnv();
+  const env = makeEnv(); await login(env);
   const st = await (await worker.fetch(req('/api/state'), env)).json();
   assert.equal(st.stats.pending, 7);
   assert.equal(st.stats.samplePending, 11);
@@ -44,7 +46,7 @@ test('price range never becomes 200,400', () => {
 });
 
 test('bot sync requires token, dedupes exact + fuzzy, tick never reset', async () => {
-  const env = makeEnv();
+  const env = makeEnv(); await login(env);
   const sig = { buyer: 'newbuyer1', seller: 'sellerx', comment: 'Second order arrived late and reporting was missing again', category: 'seo', price: '$150', rating: 2 };
   let r = await worker.fetch(post('/api/signals', { signals: [sig] }), env);
   assert.equal(r.status, 401);
@@ -65,7 +67,7 @@ test('bot sync requires token, dedupes exact + fuzzy, tick never reset', async (
 });
 
 test('tick/untick/bulk/followup/note/stage/sync', async () => {
-  const env = makeEnv();
+  const env = makeEnv(); await login(env);
   const st = await (await worker.fetch(req('/api/state'), env)).json();
   const real = st.signals.filter(s => !s.isSample);
   await worker.fetch(post('/api/bulk-tick', { ids: real.slice(0, 3).map(s => s.id) }), env);
@@ -83,7 +85,7 @@ test('tick/untick/bulk/followup/note/stage/sync', async () => {
 });
 
 test('contacts: marketplace blocked, public business email saved', async () => {
-  const env = makeEnv();
+  const env = makeEnv(); await login(env);
   let r = await worker.fetch(post('/api/contacts', { business: 'X', domain: 'fiverr.com', email: 'a@fiverr.com', sourceUrl: 'https://fiverr.com' }), env);
   assert.equal(r.status, 403);
   r = await worker.fetch(post('/api/contacts', { business: 'Bakery', domain: 'bakery.example.com', email: 'info@bakery.example.com', sourceUrl: 'https://bakery.example.com/contact' }), env);
@@ -94,8 +96,29 @@ test('contacts: marketplace blocked, public business email saved', async () => {
 
 test('similarity + health + UI asset fallthrough', async () => {
   assert.ok(similarity('late delivery no reporting', 'late delivery, no reporting again') > 0.5);
-  const env = makeEnv();
+  const env = makeEnv(); await login(env);
   assert.equal((await (await worker.fetch(req('/api/health'), env)).json()).ok, true);
   const ui = await worker.fetch(req('/'), env);
   assert.match(await ui.text(), /SignalDesk/);
+});
+
+test('security: unauth 401, wrong password, headers, bot token still works', async () => {
+  const env = makeEnv(); COOKIE='';
+  let r = await worker.fetch(req('/api/state'), env);
+  assert.equal(r.status, 401);
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.match(r.headers.get('content-security-policy')||'', /frame-ancestors 'none'/);
+  r = await worker.fetch(post('/api/login', {password:'wrong'}), env);
+  assert.equal(r.status, 401);
+  r = await login(env);
+  assert.match(r.headers.get('set-cookie')||'', /HttpOnly; Secure; SameSite=Strict/);
+  r = await worker.fetch(req('/api/state'), env);
+  assert.equal(r.status, 200);
+  COOKIE='';
+  r = await worker.fetch(post('/api/signals', {signals:[{buyer:'botbuyer',seller:'s1',comment:'late again second order'}]}, 'test-token'), env);
+  assert.equal(r.status, 200);
+  r = await worker.fetch(req('/api/health'), env);
+  assert.equal(r.status, 200);
+  const h = await r.json(); assert.equal(h.ok, true); assert.equal(h.stats, undefined);
 });
