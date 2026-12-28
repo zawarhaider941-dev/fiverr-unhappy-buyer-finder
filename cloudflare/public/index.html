@@ -2175,9 +2175,10 @@
             </div>`}
             <div class="rounded-2xl border border-line bg-obsidian/60 px-3.5 py-3.5 flex flex-col gap-2.5">
               <div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 text-limeacid shrink-0"></i><div class="text-[13.5px] font-semibold text-white">Public profiles with this username</div></div>
-              <div class="text-[12px] text-muted leading-relaxed">Possible matches only. The same username does not prove it is the same person. Confirm manually before using any link. Checks about 20 public sites. No login, no email, no phone.</div>
+              <div class="text-[12px] text-muted leading-relaxed">Possible matches only. The same username does not prove it is the same person. Confirm manually before using any link. Fast checks 20 public sites, Deep checks about 80. No login, no email, no phone, no LinkedIn scraping.</div>
               <div class="flex flex-wrap gap-2">
-                <button type="button" id="connect-profile-finder-btn" class="btn-lime h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5"><i data-lucide="search" class="w-4 h-4"></i><span>Find public profiles</span></button>
+                <button type="button" id="connect-profile-finder-btn" class="btn-lime h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5"><i data-lucide="search" class="w-4 h-4"></i><span>Fast check (20)</span></button>
+                <button type="button" id="connect-profile-deep-btn" class="btn-dark h-10 px-4 text-[13px] inline-flex items-center justify-center gap-1.5"><i data-lucide="radar" class="w-4 h-4 text-limeacid"></i><span>Deep public check (80)</span></button>
                 <a href="https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent(sig.buyerName || '')}" target="_blank" rel="noopener noreferrer" class="h-10 px-4 rounded-full border border-line text-[13px] font-bold text-white hover:border-limeacid/60 inline-flex items-center justify-center gap-1.5"><i data-lucide="linkedin" class="w-4 h-4 text-limeacid"></i><span>Search LinkedIn manually</span></a>
               </div>
               <div id="connect-profile-results" class="flex flex-col gap-1.5"></div>
@@ -2190,15 +2191,15 @@
         document.getElementById('connect-close-btn').addEventListener('click', closeConnectModal);
         const fb = document.getElementById('connect-find-email-btn');
         if (fb) fb.addEventListener('click', () => { closeConnectModal(); ui.finderSignalId = sig.id; navigate('contacts'); setTimeout(() => { const t = document.getElementById('finder-urls-input'); if (t) t.focus(); }, 60); });
-        const pfb = document.getElementById('connect-profile-finder-btn');
-        if (pfb) pfb.addEventListener('click', async () => {
+        const runProfileCheck = async (mode, btn) => {
           const out = document.getElementById('connect-profile-results');
+          const pfb = btn;
           pfb.disabled = true; pfb.classList.add('opacity-60', 'cursor-wait');
-          out.innerHTML = '<div class="text-[12px] text-muted">Checking public sites for this username...</div>';
+          out.innerHTML = '<div class="text-[12px] text-muted">' + (mode === 'deep' ? 'Deep public check: checking about 80 public sites. This can take a little longer...' : 'Checking public sites for this username...') + '</div>';
           try {
             const res = await fetch('/api/profile-finder', { method:'POST',
               headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') },
-              body: JSON.stringify({ username: sig.buyerName }) });
+              body: JSON.stringify({ username: sig.buyerName, mode }) });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw new Error(data.error || ('Profile finder failed (HTTP ' + res.status + ')'));
             const badge = s => s === 'found'
@@ -2213,14 +2214,18 @@
               return `<div class="flex items-center justify-between gap-3 rounded-xl border border-line/60 px-3 py-2">${left}${badge(r.status)}</div>`;
             }).join('');
             const t = data.totals || {};
-            out.innerHTML = `<div class="text-[12px] text-muted leading-relaxed">${t.found || 0} possible match(es), ${t.unknown || 0} unknown (site blocked the check), ${t.notFound || 0} not found. Possible matches only: the same username does not prove it is the same person. Confirm manually before using any link.</div>` + rows;
+            out.innerHTML = `<div class="text-[12px] text-muted leading-relaxed">${mode === 'deep' ? 'Deep' : 'Fast'} check: ${t.checked || 0} sites, ${t.found || 0} possible match(es), ${t.unknown || 0} unknown (site blocked the check), ${t.notFound || 0} not found. Possible matches only: the same username does not prove it is the same person. Confirm manually before using any link.</div>` + rows;
           } catch (e) {
             out.innerHTML = '<div class="text-[12px] text-red-200">' + escapeHtml('Profile finder needs the live backend. ' + String(e && e.message || e)) + '</div>';
           } finally {
             pfb.disabled = false; pfb.classList.remove('opacity-60', 'cursor-wait');
             if (window.lucide && window.lucide.createIcons) window.lucide.createIcons();
           }
-        });
+        };
+        const pfb = document.getElementById('connect-profile-finder-btn');
+        if (pfb) pfb.addEventListener('click', () => runProfileCheck('fast', pfb));
+        const pdb = document.getElementById('connect-profile-deep-btn');
+        if (pdb) pdb.addEventListener('click', () => runProfileCheck('deep', pdb));
       }
       function closeConnectModal() {
         document.getElementById('connect-backdrop').classList.remove('open');

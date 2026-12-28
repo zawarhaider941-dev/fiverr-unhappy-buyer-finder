@@ -84,3 +84,19 @@ test('route: CSRF required, bad username blocked with 400', async () => {
   r = await post({}, { 'x-csrf-token': csrf });
   assert.equal(r.status, 400);
 });
+
+test('deep mode: 50-100 sites, URL-only, no LinkedIn, possible-match warning', async () => {
+  const { PROFILE_SITES_DEEP, runProfileFinder } = await import('../src/worker.js');
+  assert.ok(PROFILE_SITES_DEEP.length >= 50 && PROFILE_SITES_DEEP.length <= 100, 'deep sites ' + PROFILE_SITES_DEEP.length);
+  assert.ok(!PROFILE_SITES_DEEP.some(s => s.url('someuser').includes('linkedin.com')));
+  let calls = 0;
+  const mock = async () => { calls++; return new Response(null, { status: 404 }); };
+  const r = await runProfileFinder('someuser', mock, 'deep');
+  assert.equal(r.mode, 'deep');
+  assert.equal(r.totals.checked, PROFILE_SITES_DEEP.length);
+  assert.equal(r.totals.notFound, PROFILE_SITES_DEEP.length);
+  assert.match(r.warning, /Possible matches only/);
+  assert.ok(calls >= PROFILE_SITES_DEEP.length);
+  const fast = await runProfileFinder('someuser', mock, 'fast');
+  assert.equal(fast.totals.checked, 20);
+});

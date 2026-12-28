@@ -444,8 +444,79 @@ export const PROFILE_SITES=[
   {site:'linktree',label:'Linktree',url:u=>'https://linktr.ee/'+u},
   {site:'fiverr',label:'Fiverr',url:u=>'https://www.fiverr.com/'+u},
 ];
-const PROFILE_HOSTS=new Set(PROFILE_SITES.map(s=>new URL(s.url('username')).hostname));
-export function isProfileHostAllowed(host){ return PROFILE_HOSTS.has(String(host||'').toLowerCase()); }
+
+// Maigret-style deep mode: more public URL patterns, URL/status only.
+// No dossier, no recursion, no extracted data, no email/phone, no LinkedIn fetch.
+export const PROFILE_SITES_DEEP_EXTRA=[
+  {site:'threads',label:'Threads',url:u=>'https://www.threads.net/@'+u},
+  {site:'telegram',label:'Telegram',url:u=>'https://t.me/'+u},
+  {site:'snapchat',label:'Snapchat',url:u=>'https://www.snapchat.com/add/'+u},
+  {site:'hashnode',label:'Hashnode',url:u=>'https://hashnode.com/@'+u},
+  {site:'substack',label:'Substack',url:u=>'https://'+u+'.substack.com/'},
+  {site:'codepen',label:'CodePen',url:u=>'https://codepen.io/'+u},
+  {site:'codesandbox',label:'CodeSandbox',url:u=>'https://codesandbox.io/u/'+u},
+  {site:'replit',label:'Replit',url:u=>'https://replit.com/@'+u},
+  {site:'kaggle',label:'Kaggle',url:u=>'https://www.kaggle.com/'+u},
+  {site:'huggingface',label:'Hugging Face',url:u=>'https://huggingface.co/'+u},
+  {site:'npm',label:'npm',url:u=>'https://www.npmjs.com/~'+u},
+  {site:'hackernews',label:'Hacker News',url:u=>'https://news.ycombinator.com/user?id='+u},
+  {site:'quora',label:'Quora',url:u=>'https://www.quora.com/profile/'+u},
+  {site:'artstation',label:'ArtStation',url:u=>'https://www.artstation.com/'+u},
+  {site:'deviantart',label:'DeviantArt',url:u=>'https://www.deviantart.com/'+u},
+  {site:'flickr',label:'Flickr',url:u=>'https://www.flickr.com/people/'+u+'/'},
+  {site:'unsplash',label:'Unsplash',url:u=>'https://unsplash.com/@'+u},
+  {site:'pexels',label:'Pexels',url:u=>'https://www.pexels.com/@'+u+'/'},
+  {site:'vimeo',label:'Vimeo',url:u=>'https://vimeo.com/'+u},
+  {site:'dailymotion',label:'Dailymotion',url:u=>'https://www.dailymotion.com/'+u},
+  {site:'rumble',label:'Rumble',url:u=>'https://rumble.com/user/'+u},
+  {site:'odysee',label:'Odysee',url:u=>'https://odysee.com/@'+u},
+  {site:'mixcloud',label:'Mixcloud',url:u=>'https://www.mixcloud.com/'+u+'/'},
+  {site:'bandcamp',label:'Bandcamp',url:u=>'https://bandcamp.com/'+u},
+  {site:'genius',label:'Genius',url:u=>'https://genius.com/'+u},
+  {site:'lastfm',label:'Last.fm',url:u=>'https://www.last.fm/user/'+u},
+  {site:'letterboxd',label:'Letterboxd',url:u=>'https://letterboxd.com/'+u+'/'},
+  {site:'goodreads',label:'Goodreads',url:u=>'https://www.goodreads.com/'+u},
+  {site:'wattpad',label:'Wattpad',url:u=>'https://www.wattpad.com/user/'+u},
+  {site:'patreon',label:'Patreon',url:u=>'https://www.patreon.com/'+u},
+  {site:'kofi',label:'Ko-fi',url:u=>'https://ko-fi.com/'+u},
+  {site:'buymeacoffee',label:'Buy Me a Coffee',url:u=>'https://buymeacoffee.com/'+u},
+  {site:'gumroad',label:'Gumroad',url:u=>'https://'+u+'.gumroad.com/'},
+  {site:'etsy',label:'Etsy',url:u=>'https://www.etsy.com/shop/'+u},
+  {site:'ebay',label:'eBay',url:u=>'https://www.ebay.com/usr/'+u},
+  {site:'freelancer',label:'Freelancer',url:u=>'https://www.freelancer.com/u/'+u},
+  {site:'guru',label:'Guru',url:u=>'https://www.guru.com/freelancers/'+u},
+  {site:'peopleperhour',label:'PeoplePerHour',url:u=>'https://www.peopleperhour.com/freelancer/'+u},
+  {site:'contra',label:'Contra',url:u=>'https://contra.com/'+u},
+  {site:'wellfound',label:'Wellfound',url:u=>'https://wellfound.com/u/'+u},
+  {site:'crunchbase',label:'Crunchbase',url:u=>'https://www.crunchbase.com/person/'+u},
+  {site:'carrd',label:'Carrd',url:u=>'https://'+u+'.carrd.co/'},
+  {site:'beacons',label:'Beacons',url:u=>'https://beacons.ai/'+u},
+  {site:'stan',label:'Stan Store',url:u=>'https://stan.store/'+u},
+  {site:'steam',label:'Steam',url:u=>'https://steamcommunity.com/id/'+u},
+  {site:'chess',label:'Chess.com',url:u=>'https://www.chess.com/member/'+u},
+  {site:'lichess',label:'Lichess',url:u=>'https://lichess.org/@/'+u},
+  {site:'anilist',label:'AniList',url:u=>'https://anilist.co/user/'+u+'/'},
+  {site:'trakt',label:'Trakt',url:u=>'https://trakt.tv/users/'+u},
+  {site:'untappd',label:'Untappd',url:u=>'https://untappd.com/user/'+u},
+  {site:'keybase',label:'Keybase',url:u=>'https://keybase.io/'+u},
+  {site:'gravatar',label:'Gravatar',url:u=>'https://gravatar.com/'+u},
+  {site:'wordpress',label:'WordPress.com',url:u=>'https://'+u+'.wordpress.com/'},
+  {site:'blogger',label:'Blogger',url:u=>'https://www.blogger.com/profile/'+u},
+  {site:'tumblr',label:'Tumblr',url:u=>'https://www.tumblr.com/'+u},
+  {site:'mastodon',label:'Mastodon.social',url:u=>'https://mastodon.social/@'+u},
+  {site:'bluesky',label:'Bluesky',url:u=>'https://bsky.app/profile/'+u+'.bsky.social'},
+  {site:'500px',label:'500px',url:u=>'https://500px.com/p/'+u},
+  {site:'pixabay',label:'Pixabay',url:u=>'https://pixabay.com/users/'+u+'/'},
+  {site:'tenor',label:'Tenor',url:u=>'https://tenor.com/users/'+u},
+];
+export const PROFILE_SITES_DEEP=[...PROFILE_SITES,...PROFILE_SITES_DEEP_EXTRA];
+
+const PROFILE_HOSTS=new Set(PROFILE_SITES_DEEP.map(s=>new URL(s.url('username')).hostname));
+const PROFILE_BASE_HOSTS=new Set([...PROFILE_HOSTS].filter(h=>h.startsWith('username.')).map(h=>h.slice('username.'.length)));
+export function isProfileHostAllowed(host){ const h=String(host||'').toLowerCase();
+  if(PROFILE_HOSTS.has(h)) return true;
+  // username-subdomain sites (Substack/Gumroad/Carrd/WordPress): one label under the base host only.
+  return [...PROFILE_BASE_HOSTS].some(b=>h.endsWith('.'+b)&&h.slice(0,-(b.length+1)).split('.').length===1); }
 export function sanitizeProfileUsername(raw){
   const u=String(raw||'').trim().replace(/^@/,'');
   if(!/^[A-Za-z0-9_.-]{2,40}$/.test(u)) return null;
@@ -485,16 +556,18 @@ async function checkProfileSite(site,username,fetchFn){
   }
   return out;
 }
-export async function runProfileFinder(rawUsername,fetchFn=fetch){
+export async function runProfileFinder(rawUsername,fetchFn=fetch,mode='fast'){
   const username=sanitizeProfileUsername(rawUsername);
   if(!username) return {ok:false,error:'invalid username: use 2-40 letters, numbers, dot, dash or underscore'};
-  const results=new Array(PROFILE_SITES.length);
+  const deepMode=mode==='deep';
+  const sites=deepMode?PROFILE_SITES_DEEP:PROFILE_SITES;
+  const results=new Array(sites.length);
   let next=0;
-  async function worker(){ while(next<PROFILE_SITES.length){ const i=next++; results[i]=await checkProfileSite(PROFILE_SITES[i],username,fetchFn); } }
-  await Promise.all(Array.from({length:5},worker)); // concurrency limited to 5
+  async function worker(){ while(next<sites.length){ const i=next++; results[i]=await checkProfileSite(sites[i],username,fetchFn); } }
+  await Promise.all(Array.from({length:deepMode?8:5},worker)); // concurrency limited
   const order={found:0,unknown:1,not_found:2};
   results.sort((a,b)=>order[a.status]-order[b.status]||a.label.localeCompare(b.label));
-  return {ok:true,username,results,
+  return {ok:true,username,mode:deepMode?'deep':'fast',results,
     linkedinSearchUrl:'https://www.linkedin.com/search/results/people/?keywords='+encodeURIComponent(username),
     warning:'Possible matches only. The same username does not prove it is the same person. Confirm manually before using any link.',
     totals:{checked:results.length,found:results.filter(r=>r.status==='found').length,
@@ -587,8 +660,9 @@ async function handle(req,env){
           if(!username) return json({error:'invalid username: use 2-40 letters, numbers, dot, dash or underscore'},400);
           const ip=req.headers.get('cf-connecting-ip')||'local';
           const sess=(cookieVal(req,'cr_session')||'anon').slice(0,40);
-          if(profileLimited(ip+'|'+sess)) return json({error:'too many profile finder runs, wait a minute'},429);
-          return json(await runProfileFinder(username,fetch));
+          const mode=body.mode==='deep'?'deep':'fast';
+          if(profileLimited(ip+'|'+sess+'|'+mode)) return json({error:'too many profile finder runs, wait a minute'},429);
+          return json(await runProfileFinder(username,fetch,mode));
         }
         if(path==='/api/contacts'){
           const domain=String(body.domain||'').toLowerCase().replace(/^www\./,'');
