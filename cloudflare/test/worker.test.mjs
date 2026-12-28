@@ -10,6 +10,7 @@ function makeEnv() {
   db.exec(readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0003_cookies_conflicts.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0004_contact_finder.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0005_flags.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(sql) {
       let args = [];
@@ -160,4 +161,38 @@ test('cookies: csrf required, prefs cookie, version conflict 409', async () => {
   const st2 = await (await worker.fetch(req('/api/state'), env)).json();
   const s1 = st2.signals.find(s => s.id === s0.id);
   assert.equal(s1.status, 'done'); assert.equal(s1.version, 3);
+});
+
+test('flag tools: flag/unflag/bulk/conflict/validation/stats', async () => {
+  const env = makeEnv(); await login(env);
+  let st = await (await worker.fetch(req('/api/state'), env)).json();
+  const real = st.signals.filter(s => !s.isSample);
+  assert.equal(st.stats.flagged, 0);
+  // invalid reason rejected
+  let r = await worker.fetch(post('/api/flag', { id: real[0].id, reason: 'nope' }), env);
+  assert.equal(r.status, 400);
+  // flag with default color
+  r = await (await worker.fetch(post('/api/flag', { id: real[0].id, reason: 'hot-lead', note: 'call today', expectedVersion: real[0].version }), env)).json();
+  assert.equal(r.ok, true); assert.equal(r.signal.flagReason, 'hot-lead');
+  assert.equal(r.signal.flagColor, 'red'); assert.equal(r.signal.flagNote, 'call today');
+  assert.ok(r.signal.flaggedAt); assert.equal(r.stats.flagged, 1);
+  assert.equal(r.stats.flaggedByReason['hot-lead'], 1);
+  // stale version conflict
+  r = await worker.fetch(post('/api/flag', { id: real[0].id, reason: 'won', expectedVersion: real[0].version }), env);
+  assert.equal(r.status, 409);
+  // bulk flag + bulk unflag
+  r = await (await worker.fetch(post('/api/bulk-flag', { ids: [real[1].id, real[2].id], reason: 'follow-up', color: 'blue' }), env)).json();
+  assert.equal(r.changed, 2); assert.equal(r.stats.flagged, 3);
+  r = await (await worker.fetch(post('/api/bulk-unflag', { ids: [real[1].id, real[2].id] }), env)).json();
+  assert.equal(r.changed, 2); assert.equal(r.stats.flagged, 1);
+  // unflag single restores
+  r = await (await worker.fetch(post('/api/unflag', { id: real[0].id }), env)).json();
+  assert.equal(r.signal.flagReason, null); assert.equal(r.stats.flagged, 0);
+  // sync bridge preserves flag when present, does not wipe when absent
+  await worker.fetch(post('/api/flag', { id: real[0].id, reason: 'contacted' }), env);
+  st = await (await worker.fetch(req('/api/state'), env)).json();
+  const s0 = st.signals.find(s => s.id === real[0].id);
+  await worker.fetch(post('/api/sync', { signals: [{ id: s0.id, status: s0.status, note: s0.note }] }), env);
+  st = await (await worker.fetch(req('/api/state'), env)).json();
+  assert.equal(st.signals.find(s => s.id === real[0].id).flagReason, 'contacted');
 });

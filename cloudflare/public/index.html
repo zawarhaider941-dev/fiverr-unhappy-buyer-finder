@@ -809,6 +809,14 @@
       gap: 10px;
       box-shadow: 0 14px 30px -16px rgba(0,0,0,0.45);
     }
+    /* Flag tools */
+    .flag-chip{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.03em;padding:2px 7px;border-radius:999px;border:1px solid currentColor;line-height:1.5;white-space:nowrap}
+    .flag-panel{border:1px solid var(--line);border-radius:16px;padding:12px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
+    .flag-reason-btn{height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+    .flag-reason-btn.active{border-color:currentColor;background:rgba(255,255,255,.07)}
+    .flag-swatch{width:26px;height:26px;border-radius:999px;border:2px solid transparent;cursor:pointer;flex-shrink:0}
+    .flag-swatch.active{border-color:#fff;box-shadow:0 0 0 2px var(--bg),0 0 0 4px currentColor}
+    .flag-btn-on{border-color:currentColor !important}
     /* Saved Filter Chips */
     .saved-filter-chip {
       display: inline-flex;
@@ -1793,7 +1801,7 @@
       let ui = {
         view: 'home', previousView: 'pending', selectedSignalId: null,
         focusedIndex: -1, drawerOpen: false, botRunning: false, hasAnimatedKpis: false,
-        pendingFilters: { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest' },
+        pendingFilters: { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest', flag:'all' }, flagPanelId:null, flagDraft:null, flaggedReason:'all',
         doneFilters: { search:'', date:'all' },
         categorySearch: '', expandedCategoryId: 'digital-marketing', closedCategoryIds: {},
         selectedIds: [], saveFilterOpen: false, pitchModes: {},
@@ -1850,6 +1858,72 @@
       const ARROW_DL = svgIcon('<path d="M18 6L6 18M16 18H6V8"/>', 14);
       const CHEV2_R = svgIcon('<path d="M6 5l7 7-7 7M13 5l7 7-7 7"/>', 13);
       const X_SVG = svgIcon('<path d="M6 6l12 12M18 6L6 18"/>', 11);
+      const FLAG_SVG = (size=13, fill=false) => svgIcon('<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>', size, fill);
+      const FLAG_REASONS = [
+        { id:'hot-lead', label:'Hot Lead', color:'red' },
+        { id:'follow-up', label:'Follow Up', color:'amber' },
+        { id:'bad-fit', label:'Bad Fit', color:'gray' },
+        { id:'duplicate', label:'Duplicate', color:'purple' },
+        { id:'spam', label:'Spam', color:'rose' },
+        { id:'contacted', label:'Contacted', color:'blue' },
+        { id:'won', label:'Won', color:'lime' },
+        { id:'lost', label:'Lost', color:'gray' }
+      ];
+      const FLAG_COLORS = { red:'#F43F5E', amber:'#F59E0B', lime:'#B8FF00', blue:'#38BDF8', purple:'#A78BFA', rose:'#FB7185', gray:'#94A3B8' };
+      const flagReasonLabel = id => (FLAG_REASONS.find(r => r.id === id) || {}).label || id || '';
+      const flagColorHex = sig => FLAG_COLORS[(sig && sig.flagColor) || ((FLAG_REASONS.find(r => r.id === (sig && sig.flagReason)) || {}).color)] || FLAG_COLORS.gray;
+      function flagChipHtml(sig) {
+        if (!sig || !sig.flagReason) return '';
+        const hex = flagColorHex(sig);
+        return `<span class="flag-chip" style="color:${hex}" title="${escapeHtml(sig.flagNote || flagReasonLabel(sig.flagReason))}">${FLAG_SVG(10, true)}${escapeHtml(flagReasonLabel(sig.flagReason))}</span>`;
+      }
+      function flagPanelHtml(sig) {
+        if (ui.flagPanelId !== sig.id) return '';
+        const d = ui.flagDraft || { reason: sig.flagReason || 'hot-lead', color: sig.flagColor || 'red', note: sig.flagNote || '' };
+        return `<div class="flag-panel" data-flag-panel="${escapeHtml(sig.id)}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-display text-[12px] font-bold uppercase text-white inline-flex items-center gap-1.5">${FLAG_SVG(13, true)} Flag Lead</span>
+            ${sig.flagReason ? `<span class="text-[11px] text-muted">Flagged ${escapeHtml(formatRelative(sig.flaggedAt))}</span>` : ''}
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${FLAG_REASONS.map(r => `<button type="button" data-flag-reason="${escapeHtml(sig.id)}|${r.id}" class="flag-reason-btn ${d.reason === r.id ? 'active' : ''}" style="color:${FLAG_COLORS[r.color]}">${FLAG_SVG(11, d.reason === r.id)}<span class="text-white">${r.label}</span></button>`).join('')}
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="text-[11px] font-bold uppercase text-muted">Priority</span>
+            ${Object.entries(FLAG_COLORS).map(([name, hex]) => `<button type="button" data-flag-color="${escapeHtml(sig.id)}|${name}" class="flag-swatch ${d.color === name ? 'active' : ''}" style="background:${hex};color:${hex}" title="${name}" aria-label="Flag color ${name}"></button>`).join('')}
+          </div>
+          <input type="text" data-flag-note="${escapeHtml(sig.id)}" value="${escapeHtml(d.note || '')}" maxlength="500" placeholder="Flag note (optional)..." class="h-10 px-3.5 rounded-full bg-obsidian border border-line focus:border-limeacid text-[13px] text-white placeholder:text-white/35 focus:outline-none w-full" />
+          <div class="flex flex-wrap gap-2">
+            <button type="button" data-flag-save="${escapeHtml(sig.id)}" class="btn-lime h-9 px-4 text-[12.5px] inline-flex items-center gap-1.5">${FLAG_SVG(13, true)}<span>${sig.flagReason ? 'Update Flag' : 'Save Flag'}</span></button>
+            ${sig.flagReason ? `<button type="button" data-flag-clear="${escapeHtml(sig.id)}" class="btn-dark h-9 px-4 text-[12.5px]">Remove Flag</button>` : ''}
+            <button type="button" data-flag-close="${escapeHtml(sig.id)}" class="h-9 px-3 text-[12.5px] text-muted hover:text-white font-semibold">Cancel</button>
+          </div>
+        </div>`;
+      }
+      async function apiPost(path, body) {
+        const r = await fetch(path, { method:'POST', headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') }, body: JSON.stringify(body) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || ('Request failed ' + r.status));
+        return d;
+      }
+      async function applyFlag(sig, flag) {
+        const prev = { flagReason: sig.flagReason || null, flagColor: sig.flagColor || null, flagNote: sig.flagNote || '', flaggedAt: sig.flaggedAt || null, version: sig.version };
+        if (flag) { sig.flagReason = flag.reason; sig.flagColor = flag.color; sig.flagNote = flag.note || ''; sig.flaggedAt = new Date().toISOString(); }
+        else { sig.flagReason = null; sig.flagColor = null; sig.flagNote = ''; sig.flaggedAt = null; }
+        ui.flagPanelId = null; ui.flagDraft = null;
+        render(true); if (ui.drawerOpen) renderDrawer();
+        try {
+          const d = await apiPost(flag ? '/api/flag' : '/api/unflag', flag
+            ? { id: sig.id, reason: flag.reason, color: flag.color, note: flag.note || '', expectedVersion: prev.version }
+            : { id: sig.id, expectedVersion: prev.version });
+          if (d.signal) Object.assign(sig, d.signal);
+          showToast(flag ? 'Flagged: ' + sig.buyerName + ' (' + flagReasonLabel(flag.reason) + ')' : 'Flag removed: ' + sig.buyerName);
+        } catch (e) {
+          Object.assign(sig, prev);
+          showToast('Flag failed: ' + e.message);
+        }
+        render(true); if (ui.drawerOpen) renderDrawer();
+      }
       function escapeHtml(str) {
         return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
       }
@@ -2237,6 +2311,7 @@
       const NAV_MAIN = [
         { id:'home', label:'Dashboard', icon:'layout-dashboard' },
         { id:'pending', label:'Pending', icon:'inbox' },
+        { id:'flagged', label:'Flagged', icon:'flag' },
         { id:'categories', label:'Categories', icon:'layers' },
         { id:'done', label:'Done', icon:'check-circle-2' }
       ];
@@ -2253,25 +2328,27 @@
 
       function renderNavChrome() {
         const pendingCount = getAllSignals().filter(s => s.status === 'pending').length;
+        const flaggedCount = getAllSignals().filter(s => s.flagReason).length;
         const runs = getAllRuns();
         const lastRunText = runs.length ? formatRelative(runs[0].ranAt) : 'None';
         document.getElementById('sidebar-last-run').textContent = 'Last: ' + lastRunText;
         document.getElementById('header-run-meta').innerHTML = `<div class="header-run-cell"><span class="header-run-k">Last Run</span><span class="header-run-v">${escapeHtml(lastRunText)}</span></div><span class="header-run-sep" aria-hidden="true"></span><div class="header-run-cell"><span class="header-run-k">Next Run</span><span class="header-run-v">${escapeHtml(formatDateTime(getNextRunTime()))}</span></div>`;
 
-        const titles = { home:'Dashboard', pending:'Pending Signals', detail:'Signal Detail', categories:'Categories', done:'Done', contacts:'Contacts', stats:'Ratings & Stats', activity:'Activity', settings:'Settings' };
+        const titles = { home:'Dashboard', pending:'Pending Signals', flagged:'Flagged Leads', detail:'Signal Detail', categories:'Categories', done:'Done', contacts:'Contacts', stats:'Ratings & Stats', activity:'Activity', settings:'Settings' };
         document.getElementById('page-title').textContent = titles[ui.view] || 'CommentRadar';
         const backBtn = document.getElementById('mobile-back-btn');
         if (ui.view === 'detail') { backBtn.classList.remove('hidden'); backBtn.classList.add('flex'); } else { backBtn.classList.add('hidden'); backBtn.classList.remove('flex'); }
 
         const sbBtn = item => {
           const active = ui.view === item.id || (ui.view === 'detail' && item.id === ui.previousView);
-          const badge = item.id === 'pending' ? `<span class="tablet-rail-label ml-auto text-[11px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${active ? 'bg-obsidian text-limeacid' : 'bg-white/10 text-white'}">${pendingCount}</span>` : '';
+          const badgeCount = item.id === 'pending' ? pendingCount : (item.id === 'flagged' ? flaggedCount : null);
+          const badge = badgeCount != null ? `<span class="tablet-rail-label ml-auto text-[11px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${active ? 'bg-obsidian text-limeacid' : 'bg-white/10 text-white'}">${badgeCount}</span>` : '';
           return `<button type="button" data-nav="${item.id}" class="w-full h-11 px-3.5 rounded-full flex items-center gap-3 text-[14px] font-semibold transition-all ${active ? 'bg-limeacid text-obsidian shadow-sm' : 'text-muted hover:bg-white/5 hover:text-white'}" title="${item.label}"><i data-lucide="${item.icon}" class="w-4 h-4 shrink-0"></i><span class="tablet-rail-label truncate">${item.label}</span>${badge}</button>`;
         };
         document.getElementById('nav-group-main').innerHTML = NAV_MAIN.map(sbBtn).join('');
         document.getElementById('nav-group-tools').innerHTML = NAV_TOOLS.map(sbBtn).join('');
 
-        const isMore = ['categories','done','contacts','stats','settings'].includes(ui.view);
+        const isMore = ['flagged','categories','done','contacts','stats','settings'].includes(ui.view);
         const mBtn = (id, icon, active) => `<button type="button" data-mobile-nav="${id}" class="h-full flex flex-col items-center justify-center gap-1 transition-colors ${active ? 'text-limeacid' : 'text-white/45'}"><i data-lucide="${icon}" class="w-5 h-5"></i><span class="w-1.5 h-1.5 rounded-full ${active ? 'bg-limeacid' : 'bg-transparent'}"></span></button>`;
         document.getElementById('mobile-bottom-nav').innerHTML =
           mBtn('home','layout-dashboard', ui.view === 'home') +
@@ -2281,6 +2358,7 @@
           mBtn('more','layout-grid', isMore);
 
         const moreItems = [
+          { id:'flagged', label:'Flagged (' + flaggedCount + ')', icon:'flag' },
           { id:'categories', label:'Categories', icon:'layers' },
           { id:'done', label:'Done', icon:'check-circle-2' },
           { id:'contacts', label:'Contacts', icon:'mail' },
@@ -2319,6 +2397,7 @@
                     ${sig.isNew ? '<span class="tag-stamp">NEW</span>' : ''}
                     ${sig.repeatEvidence ? '<span class="tag-inline"><i data-lucide="repeat-2" class="w-3 h-3"></i>Repeat</span>' : ''}
                     ${complaintChipHtml(sig.complaintType)}
+                    ${flagChipHtml(sig)}
                   </div>
                   <span class="score-tile shrink-0 ${isHigh ? 'high' : 'mid'}">${sig.score}</span>
                 </div>
@@ -2357,9 +2436,11 @@
               <div class="flex flex-wrap items-center gap-2">
                 ${sig.buyerProfileUrl ? `<a href="${escapeHtml(sig.buyerProfileUrl)}" target="_blank" rel="noopener noreferrer" data-stop-prop="1" class="btn-dark h-8 px-3 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="user" class="w-3.5 h-3.5 text-limeacid"></i><span>Profile</span></a>` : `<span class="h-8 px-3 rounded-full bg-white/5 text-white/35 font-mono text-[11px] inline-flex items-center">Profile: NO DATA</span>`}
                 <button type="button" data-open-connect="${escapeHtml(sig.id)}" class="btn-lime h-8 px-3.5 text-[12px] inline-flex items-center gap-1.5"><i data-lucide="contact-round" class="w-3.5 h-3.5"></i><span>Contact</span></button>
+                <button type="button" data-flag-open="${escapeHtml(sig.id)}" class="btn-dark h-8 px-3 text-[12px] inline-flex items-center gap-1.5 ${sig.flagReason ? 'flag-btn-on' : ''}" style="${sig.flagReason ? 'color:' + flagColorHex(sig) : ''}" title="${sig.flagReason ? 'Edit flag: ' + escapeHtml(flagReasonLabel(sig.flagReason)) : 'Flag this lead'}" aria-label="Flag ${escapeHtml(sig.buyerName)}">${FLAG_SVG(13, !!sig.flagReason)}<span>${sig.flagReason ? escapeHtml(flagReasonLabel(sig.flagReason)) : 'Flag'}</span></button>
               </div>
               ${ct.email && !ct.optedOut ? `<span class="text-[11px] font-mono text-white/45 truncate max-w-[200px] hidden sm:inline">${escapeHtml(ct.email)}</span>` : `<span class="text-[11px] font-mono text-white/30 hidden sm:inline">${ct.optedOut ? 'OPTED OUT' : 'NO PUBLIC CONTACT'}</span>`}
             </div>
+            ${flagPanelHtml(sig)}
           </article>
         `;
       }
@@ -2488,6 +2569,22 @@
                 </button>
               </div>
             </section>
+
+            ${(() => {
+              const flagged = all.filter(s => s.flagReason);
+              const byReason = {};
+              flagged.forEach(s => { byReason[s.flagReason] = (byReason[s.flagReason] || 0) + 1; });
+              return `<section class="surface-3d p-4 flex flex-wrap items-center gap-3">
+                <button type="button" data-nav="flagged" class="flex items-center gap-3 text-left">
+                  <span class="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center shrink-0" style="color:#F43F5E">${FLAG_SVG(18, flagged.length > 0)}</span>
+                  <span><span class="font-display text-[22px] font-bold text-white tabular-nums" data-kpi-target="${flagged.length}">${flagged.length}</span>
+                  <span class="block text-[12px] font-bold text-muted">Flagged leads</span></span>
+                </button>
+                <div class="flex flex-wrap gap-1.5 ml-auto">
+                  ${FLAG_REASONS.filter(r => byReason[r.id]).map(r => `<button type="button" data-flagged-reason="${r.id}" class="flag-chip" style="color:${FLAG_COLORS[r.color]}">${FLAG_SVG(10, true)}${r.label} ${byReason[r.id]}</button>`).join('') || '<span class="text-[12px] text-muted">No flags yet. Tap Flag on any lead.</span>'}
+                </div>
+              </section>`;
+            })()}
 
             <!-- Top Categories Row with Overlapping Customer PFPs -->
             <section class="flex flex-col gap-3">
@@ -2661,6 +2758,18 @@
               ${sig.scoreBreakdown && sig.scoreBreakdown.length ? `<ul class="flex flex-col gap-2 text-[13px]">${sig.scoreBreakdown.map(b => `<li class="flex items-start justify-between gap-3 border-b border-line last:border-0 pb-2 last:pb-0"><span class="text-muted">${escapeHtml(b.reason)}</span><span class="font-mono font-bold text-limeacid tabular-nums shrink-0">+${b.pts}</span></li>`).join('')}</ul>` : noDataHtml()}
             </section>
 
+            <!-- Flag Tools -->
+            <section class="surface-3d p-4 flex flex-col gap-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-display text-[13px] font-bold uppercase text-white inline-flex items-center gap-1.5">${FLAG_SVG(13, !!sig.flagReason)} Flag</h3>
+                ${sig.flagReason ? flagChipHtml(sig) : '<span class="text-[11px] text-muted">Not flagged</span>'}
+              </div>
+              ${sig.flagReason && sig.flagNote ? `<div class="text-[13px] text-white/85">${escapeHtml(sig.flagNote)}</div>` : ''}
+              ${sig.flagReason ? `<div class="text-[11.5px] text-muted">Flagged ${escapeHtml(formatDateTime(sig.flaggedAt))} · Priority: ${escapeHtml(sig.flagColor || 'default')}</div>` : ''}
+              <div><button type="button" data-flag-open="${escapeHtml(sig.id)}" class="btn-dark h-9 px-4 text-[12.5px] inline-flex items-center gap-1.5" style="${sig.flagReason ? 'color:' + flagColorHex(sig) : ''}">${FLAG_SVG(13, !!sig.flagReason)}<span>${sig.flagReason ? 'Edit Flag' : 'Flag This Lead'}</span></button></div>
+              ${flagPanelHtml(sig)}
+            </section>
+
             <!-- Client Deal Stage -->
             <section class="surface-3d p-4 flex flex-col gap-2.5">
               <div class="flex items-center justify-between gap-2">
@@ -2831,6 +2940,7 @@
         if (f.subcategory !== 'all') list = list.filter(s => s.subcategory === f.subcategory);
         if (f.rating !== 'all') list = list.filter(s => s.rating != null && s.rating <= parseFloat(f.rating));
         if (f.score !== 'all') list = list.filter(s => s.score >= parseInt(f.score, 10));
+        if (f.flag && f.flag !== 'all') list = list.filter(s => f.flag === 'flagged' ? !!s.flagReason : (f.flag === 'unflagged' ? !s.flagReason : s.flagReason === f.flag));
         if (f.date === 'followup_due') {
           list = list.filter(s => { const st = getFollowUpStatus(s.followUpDate); return st && st.due; });
         } else if (f.date !== 'all') {
@@ -2885,6 +2995,12 @@
                   <option value="60" ${f.score === '60' ? 'selected' : ''}>60+</option>
                   <option value="50" ${f.score === '50' ? 'selected' : ''}>50+</option>
                 </select>
+                <select id="filter-flag" class="h-9 px-3 rounded-full border border-line bg-obsidian text-[13px] text-white shrink-0">
+                  <option value="all" ${!f.flag || f.flag === 'all' ? 'selected' : ''}>Flag: All</option>
+                  <option value="flagged" ${f.flag === 'flagged' ? 'selected' : ''}>Flagged only</option>
+                  <option value="unflagged" ${f.flag === 'unflagged' ? 'selected' : ''}>Not flagged</option>
+                  ${FLAG_REASONS.map(r => `<option value="${r.id}" ${f.flag === r.id ? 'selected' : ''}>${r.label}</option>`).join('')}
+                </select>
                 <select id="filter-sort" class="h-9 px-3 rounded-full border border-line bg-white/10 text-[13px] font-semibold text-white shrink-0 ml-auto">
                   <option value="oldest" ${f.sort === 'oldest' ? 'selected' : ''}>Sort: Oldest first</option>
                   <option value="newest" ${f.sort === 'newest' ? 'selected' : ''}>Sort: Newest first</option>
@@ -2920,6 +3036,13 @@
                   <button type="button" id="bulk-select-all" class="text-[12px] font-semibold text-muted hover:text-white underline">Select all (${filtered.length})</button>
                   <button type="button" id="bulk-clear" class="text-[12px] font-semibold text-muted hover:text-white">Clear</button>
                 </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <select id="bulk-flag-reason" class="h-9 px-3 rounded-full border border-line bg-obsidian text-[12.5px] text-white">
+                    ${FLAG_REASONS.map(r => `<option value="${r.id}">${r.label}</option>`).join('')}
+                  </select>
+                  <button type="button" id="bulk-flag" class="btn-dark h-9 px-3.5 text-[12.5px] inline-flex items-center gap-1.5">${FLAG_SVG(13, true)}<span>Flag Selected</span></button>
+                  <button type="button" id="bulk-unflag" class="btn-dark h-9 px-3.5 text-[12.5px]">Unflag</button>
+                </div>
                 <button type="button" id="bulk-mark-done" class="btn-lime h-9 px-4 text-[12.5px] inline-flex items-center gap-1.5">
                   <i data-lucide="check-check" class="w-4 h-4"></i>
                   <span>Mark Selected Done (${ui.selectedIds.length})</span>
@@ -2932,11 +3055,47 @@
                 <span>Showing <strong class="text-limeacid">${filtered.length}</strong> pending signals</span>
                 ${filtered.length && !ui.selectedIds.length ? `<button type="button" id="bulk-select-all" class="text-[12px] font-semibold text-muted hover:text-limeacid inline-flex items-center gap-1"><i data-lucide="check-square" class="w-3.5 h-3.5"></i>Select all</button>` : ''}
               </div>
-              ${(f.search || f.categoryId !== 'all' || f.subcategory !== 'all' || f.rating !== 'all' || f.date !== 'all' || f.score !== 'all') ? '<button type="button" id="reset-pending-filters" class="text-limeacid font-bold hover:underline">Reset filters</button>' : ''}
+              ${(f.search || f.categoryId !== 'all' || f.subcategory !== 'all' || f.rating !== 'all' || f.date !== 'all' || f.score !== 'all' || (f.flag && f.flag !== 'all')) ? '<button type="button" id="reset-pending-filters" class="text-limeacid font-bold hover:underline">Reset filters</button>' : ''}
             </div>
 
             <div class="flex flex-col gap-3.5">
               ${filtered.length ? filtered.slice(0, ui.pendingLimit || 8).map((s, idx) => renderPendingRowCard(s, idx)).join('') + (filtered.length > (ui.pendingLimit || 8) ? `<button type="button" id="pending-show-more" class="btn-dark h-11 px-5 text-[13px] font-bold mx-auto">Show more (${filtered.length - (ui.pendingLimit || 8)} remaining)</button>` : '') : '<div class="surface-3d p-10 text-center text-muted">No pending cards match this filter.</div>'}
+            </div>
+          </div>
+        `;
+      }
+
+      function getFlagged() {
+        let list = getAllSignals().filter(s => s.flagReason);
+        if (ui.flaggedReason && ui.flaggedReason !== 'all') list = list.filter(s => s.flagReason === ui.flaggedReason);
+        list.sort((a, b) => new Date(b.flaggedAt || 0) - new Date(a.flaggedAt || 0));
+        return list;
+      }
+      function renderFlagged() {
+        const allFlagged = getAllSignals().filter(s => s.flagReason);
+        const list = getFlagged();
+        const byReason = {};
+        allFlagged.forEach(s => { byReason[s.flagReason] = (byReason[s.flagReason] || 0) + 1; });
+        return `
+          <div class="flex flex-col gap-4">
+            <div class="surface-3d p-4 flex flex-col gap-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                  <span style="color:#F43F5E">${FLAG_SVG(20, allFlagged.length > 0)}</span>
+                  <div>
+                    <div class="font-display text-[20px] font-bold text-white tabular-nums">${allFlagged.length} flagged leads</div>
+                    <div class="text-[12px] text-muted">Flag, reason, priority color and note stay saved on each lead.</div>
+                  </div>
+                </div>
+                <button type="button" id="export-flagged-csv" class="btn-dark h-11 px-4 text-[12px] inline-flex items-center gap-1.5 shrink-0"><i data-lucide="download" class="w-4 h-4 text-limeacid"></i><span>Export Flagged CSV</span></button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button type="button" data-flagged-reason="all" class="flag-reason-btn ${ui.flaggedReason === 'all' ? 'active' : ''}" style="color:#B8FF00"><span class="text-white">All Flags (${allFlagged.length})</span></button>
+                ${FLAG_REASONS.map(r => `<button type="button" data-flagged-reason="${r.id}" class="flag-reason-btn ${ui.flaggedReason === r.id ? 'active' : ''}" style="color:${FLAG_COLORS[r.color]}">${FLAG_SVG(11, ui.flaggedReason === r.id)}<span class="text-white">${r.label} (${byReason[r.id] || 0})</span></button>`).join('')}
+              </div>
+            </div>
+            <div class="flex flex-col gap-3.5">
+              ${list.length ? list.map((s, idx) => renderPendingRowCard(s, idx)).join('') : '<div class="surface-3d p-10 text-center text-muted">No flagged leads here yet. Tap Flag on any lead card.</div>'}
             </div>
           </div>
         `;
@@ -3557,6 +3716,7 @@
         switch (ui.view) {
           case 'home': html = renderHome(); break;
           case 'pending': html = renderPending(); break;
+          case 'flagged': html = renderFlagged(); break;
           case 'detail': html = renderDetail(); break;
           case 'categories': html = renderCategories(); break;
           case 'done': html = renderDone(); break;
@@ -3582,12 +3742,14 @@
         const fRat = document.getElementById('filter-rating'); if (fRat) fRat.addEventListener('change', e => { ui.pendingFilters.rating = e.target.value; render(true); });
         const fDate = document.getElementById('filter-date'); if (fDate) fDate.addEventListener('change', e => { ui.pendingFilters.date = e.target.value; render(true); });
         const fScore = document.getElementById('filter-score'); if (fScore) fScore.addEventListener('change', e => { ui.pendingFilters.score = e.target.value; render(true); });
+        const fFlag = document.getElementById('filter-flag'); if (fFlag) fFlag.addEventListener('change', e => { ui.pendingFilters.flag = e.target.value; ui.pendingLimit = 8; render(true); });
         const fSort = document.getElementById('filter-sort'); if (fSort) fSort.addEventListener('change', e => { ui.pendingFilters.sort = e.target.value; render(true); });
         const clearSub = document.getElementById('clear-sub-filter'); if (clearSub) clearSub.addEventListener('click', () => { ui.pendingFilters.subcategory = 'all'; render(true); });
-        const resetF = document.getElementById('reset-pending-filters'); if (resetF) resetF.addEventListener('click', () => { ui.pendingFilters = { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest' }; render(true); });
+        const resetF = document.getElementById('reset-pending-filters'); if (resetF) resetF.addEventListener('click', () => { ui.pendingFilters = { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest', flag:'all' }; render(true); });
 
         const sm = document.getElementById('pending-show-more'); if (sm) sm.addEventListener('click', () => { ui.pendingLimit = (ui.pendingLimit || 8) + 12; render(true); });
-        const ep = document.getElementById('export-pending-csv'); if (ep) ep.addEventListener('click', () => exportCsv('commentradar-pending.csv', ['Buyer','Category','Subcategory','Seller','Rating','Price','Score','Profile','Email','Comment'], getFilteredPending().map(s => [s.buyerName,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
+        const ep = document.getElementById('export-pending-csv'); if (ep) ep.addEventListener('click', () => exportCsv('commentradar-pending.csv', ['Buyer','Category','Subcategory','Seller','Rating','Price','Score','Flag','FlagColor','FlagNote','Profile','Email','Comment'], getFilteredPending().map(s => [s.buyerName,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.flagReason ? flagReasonLabel(s.flagReason) : '',s.flagColor || '',s.flagNote || '',s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
+        const ef = document.getElementById('export-flagged-csv'); if (ef) ef.addEventListener('click', () => exportCsv('commentradar-flagged.csv', ['Buyer','Flag','FlagColor','FlagNote','FlaggedAt','Status','Category','Subcategory','Seller','Rating','Price','Score','Profile','Email','Comment'], getFlagged().map(s => [s.buyerName,flagReasonLabel(s.flagReason),s.flagColor || '',s.flagNote || '',s.flaggedAt || '',s.status,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
         const ed = document.getElementById('export-done-csv'); if (ed) ed.addEventListener('click', () => exportCsv('commentradar-done.csv', ['Buyer','Category','Seller','DoneAt','Note'], getAllSignals().filter(s => s.status === 'done').map(s => [s.buyerName,getCategoryName(s.categoryId),s.sellerName,s.doneAt,s.note || ''])));
         const ec = document.getElementById('export-contacts-csv'); if (ec) ec.addEventListener('click', () => exportCsv('commentradar-contacts.csv', ['Business','Email','Source','FoundAt','OptedOut'], getAllContacts().map(c => [c.business,c.email,c.sourceUrl,c.foundAt,c.optedOut?'Yes':'No'])));
 
@@ -3632,6 +3794,48 @@
         if (e.target.closest('[data-mobile-fab]')) { simulateBotRun(); return; }
         const mb = e.target.closest('[data-mobile-nav]'); if (mb) { const t = mb.getAttribute('data-mobile-nav'); t === 'more' ? openMoreSheet() : navigate(t); return; }
         const qs = e.target.closest('[data-quick-score]'); if (qs) { ui.pendingFilters.score = qs.getAttribute('data-quick-score') === '0' ? 'all' : qs.getAttribute('data-quick-score'); navigate('pending'); return; }
+        const fo = e.target.closest('[data-flag-open]');
+        if (fo) { e.stopPropagation(); const id = fo.getAttribute('data-flag-open'); const sig = state.signals.find(s => s.id === id);
+          if (ui.flagPanelId === id) { ui.flagPanelId = null; ui.flagDraft = null; }
+          else { ui.flagPanelId = id; ui.flagDraft = { reason: (sig && sig.flagReason) || 'hot-lead', color: (sig && sig.flagColor) || 'red', note: (sig && sig.flagNote) || '' }; }
+          render(true); if (ui.drawerOpen) renderDrawer(); return; }
+        const fr = e.target.closest('[data-flag-reason]');
+        if (fr) { const [id, reason] = fr.getAttribute('data-flag-reason').split('|'); const cfg = FLAG_REASONS.find(r => r.id === reason);
+          ui.flagDraft = { ...(ui.flagDraft || {}), reason, color: cfg ? cfg.color : (ui.flagDraft || {}).color };
+          const ni = document.querySelector('[data-flag-note="' + CSS.escape(id) + '"]'); if (ni) ui.flagDraft.note = ni.value;
+          render(true); if (ui.drawerOpen) renderDrawer(); return; }
+        const fcol = e.target.closest('[data-flag-color]');
+        if (fcol) { const [id, color] = fcol.getAttribute('data-flag-color').split('|');
+          ui.flagDraft = { ...(ui.flagDraft || { reason:'hot-lead' }), color };
+          const ni = document.querySelector('[data-flag-note="' + CSS.escape(id) + '"]'); if (ni) ui.flagDraft.note = ni.value;
+          render(true); if (ui.drawerOpen) renderDrawer(); return; }
+        const fsv = e.target.closest('[data-flag-save]');
+        if (fsv) { const id = fsv.getAttribute('data-flag-save'); const sig = state.signals.find(s => s.id === id);
+          const ni = document.querySelector('[data-flag-note="' + CSS.escape(id) + '"]');
+          const d = ui.flagDraft || { reason:'hot-lead', color:'red', note:'' };
+          if (sig) applyFlag(sig, { reason: d.reason, color: d.color, note: ni ? ni.value.trim() : (d.note || '') });
+          return; }
+        const fcl2 = e.target.closest('[data-flag-clear]');
+        if (fcl2) { const sig = state.signals.find(s => s.id === fcl2.getAttribute('data-flag-clear')); if (sig) applyFlag(sig, null); return; }
+        if (e.target.closest('[data-flag-close]')) { ui.flagPanelId = null; ui.flagDraft = null; render(true); if (ui.drawerOpen) renderDrawer(); return; }
+        const fgr = e.target.closest('[data-flagged-reason]');
+        if (fgr) { ui.flaggedReason = fgr.getAttribute('data-flagged-reason'); if (ui.view !== 'flagged') navigate('flagged'); else render(true); return; }
+        if (e.target.closest('#bulk-flag') || e.target.closest('#bulk-unflag')) {
+          const unflag = !!e.target.closest('#bulk-unflag');
+          const ids = [...ui.selectedIds];
+          const sel = document.getElementById('bulk-flag-reason');
+          const reason = sel ? sel.value : 'hot-lead';
+          const cfg = FLAG_REASONS.find(r => r.id === reason);
+          const versions = {}; ids.forEach(id => { const s = state.signals.find(x => x.id === id); if (s) versions[id] = s.version; });
+          ids.forEach(id => { const s = state.signals.find(x => x.id === id); if (!s) return;
+            if (unflag) { s.flagReason = null; s.flagColor = null; s.flagNote = ''; s.flaggedAt = null; }
+            else { s.flagReason = reason; s.flagColor = cfg ? cfg.color : 'red'; s.flaggedAt = new Date().toISOString(); } });
+          ui.selectedIds = []; render(true);
+          apiPost(unflag ? '/api/bulk-unflag' : '/api/bulk-flag', unflag ? { ids, versions } : { ids, reason, color: cfg ? cfg.color : 'red', versions })
+            .then(() => showToast((unflag ? 'Unflagged ' : 'Flagged ') + ids.length + ' leads'))
+            .catch(err => showToast('Bulk flag failed: ' + err.message));
+          return;
+        }
         const cb = e.target.closest('[data-open-connect]'); if (cb) { e.stopPropagation(); openContactPanel(cb.getAttribute('data-open-connect')); return; }
         const mk = e.target.closest('[data-mark-done]'); if (mk) { e.stopPropagation(); markDoneAnimated(mk.getAttribute('data-mark-done'), mk); return; }
         const ut = e.target.closest('[data-untick]'); if (ut) { e.stopPropagation(); untickSignal(ut.getAttribute('data-untick'), false); return; }

@@ -87,7 +87,8 @@ function rowToSignal(r){
     price:r.price_value, priceText:r.price_text, rating:r.rating, complaintType:r.complaint_type,
     repeatEvidence:r.repeat_evidence, score:r.score, strength:r.strength, status:r.status,
     isNew:!!r.is_new, isSample:!!r.is_sample, doneAt:r.done_at, note:r.note||'',
-    followUpDate:r.follow_up_date||null, leadStage:r.lead_stage||'new', version:r.version??1, ownerId:r.owner_id||'owner', scoreBreakdown:[] };
+    followUpDate:r.follow_up_date||null, leadStage:r.lead_stage||'new',
+    flagReason:r.flag_reason||null, flagColor:r.flag_color||null, flagNote:r.flag_note||'', flaggedAt:r.flagged_at||null, version:r.version??1, ownerId:r.owner_id||'owner', scoreBreakdown:[] };
 }
 async function getState(env,req=null){
   const sig=(await env.DB.prepare("SELECT * FROM signals WHERE owner_id='owner' ORDER BY first_seen_at ASC, id ASC").all()).results;
@@ -108,7 +109,11 @@ async function getState(env,req=null){
 function statsOf(state){
   const real=state.signals.filter(s=>!s.isSample), sample=state.signals.filter(s=>s.isSample);
   const per={}; for(const s of real.filter(x=>x.status==='pending')) per[s.categoryId]=(per[s.categoryId]||0)+1;
+  const flaggedReal=real.filter(s=>s.flagReason), flaggedByReason={}, flaggedByColor={};
+  for(const s of flaggedReal){ flaggedByReason[s.flagReason]=(flaggedByReason[s.flagReason]||0)+1; if(s.flagColor) flaggedByColor[s.flagColor]=(flaggedByColor[s.flagColor]||0)+1; }
   return {pending:real.filter(s=>s.status==='pending').length,done:real.filter(s=>s.status==='done').length,
+    flagged:flaggedReal.length, flaggedPending:flaggedReal.filter(s=>s.status==='pending').length,
+    flaggedSample:sample.filter(s=>s.flagReason).length, flaggedByReason, flaggedByColor,
     samplePending:sample.filter(s=>s.status==='pending').length,total:state.signals.length,
     contacts:state.contacts.length,runs:state.runs.length,pendingByCategory:per,
     withAvatar:state.signals.filter(s=>s.buyerAvatarUrl).length};
@@ -162,6 +167,40 @@ async function setStatus(env,ids,status,versions={}){
   let n=0; const conflicts=[];
   for(const id of ids){ const r=await updateSignal(env,id,{status,done_at:status==='done'?now():null,is_new:0},versions[id]);
     n+=r.changed; if(r.conflict) conflicts.push(r.current); }
+  return {changed:n,conflicts};
+}
+
+// ---- Flag tools ----
+export const FLAG_REASONS=['hot-lead','follow-up','bad-fit','duplicate','spam','contacted','won','lost'];
+export const FLAG_COLORS=['red','amber','lime','blue','purple','rose','gray'];
+export const FLAG_DEFAULT_COLOR={'hot-lead':'red','follow-up':'amber','bad-fit':'gray','duplicate':'purple','spam':'rose','contacted':'blue','won':'lime','lost':'gray'};
+export function validateFlag(body){
+  const reason=String(body?.reason||body?.flagReason||'').trim().toLowerCase();
+  if(!FLAG_REASONS.includes(reason)) return {error:'flag reason must be one of: '+FLAG_REASONS.join(', ')};
+  let color=String(body?.color||body?.flagColor||'').trim().toLowerCase();
+  if(!color) color=FLAG_DEFAULT_COLOR[reason];
+  if(!FLAG_COLORS.includes(color)) return {error:'flag color must be one of: '+FLAG_COLORS.join(', ')};
+  const note=String(body?.note??body?.flagNote??'').trim().slice(0,500);
+  return {reason,color,note};
+}
+let _flagColsReady=false;
+async function ensureFlagColumns(env){
+  if(_flagColsReady) return;
+  for(const col of ['flag_reason TEXT','flag_color TEXT',"flag_note TEXT DEFAULT ''",'flagged_at TEXT']){
+    try{ await env.DB.prepare('ALTER TABLE signals ADD COLUMN '+col).run(); }catch(e){ /* already exists */ }
+  }
+  try{ await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_signals_flag ON signals(owner_id, flag_reason, is_sample)').run(); }catch(e){}
+  _flagColsReady=true;
+}
+async function setFlag(env,ids,flag,versions={}){
+  await ensureFlagColumns(env);
+  let n=0; const conflicts=[];
+  for(const id of ids){
+    const fields=flag?{flag_reason:flag.reason,flag_color:flag.color,flag_note:flag.note,flagged_at:now()}
+                     :{flag_reason:null,flag_color:null,flag_note:'',flagged_at:null};
+    const r=await updateSignal(env,id,fields,versions[id]);
+    n+=r.changed; if(r.conflict) conflicts.push(r.current);
+  }
   return {changed:n,conflicts};
 }
 function authed(req,env){
@@ -515,6 +554,25 @@ async function handle(req,env){
           if(r.conflict) return json({ok:false,error:'conflict: signal changed in another session',current:r.current},409);
           return json({ok:true,changed:r.changed});
         }
+        if(path==='/api/flag'||path==='/api/unflag'){
+          if(!body.id) return json({error:'id required'},400);
+          let flag=null;
+          if(path==='/api/flag'){ const v=validateFlag(body); if(v.error) return json({error:v.error},400); flag=v; }
+          const r=await setFlag(env,[body.id],flag,{[body.id]:verOf(body)});
+          if(r.conflicts.length) return json({ok:false,error:'conflict: signal changed in another session',current:r.conflicts[0]},409);
+          if(!r.changed) return json({error:'signal not found'},404);
+          const st=await getState(env); const sig=st.signals.find(x=>x.id===body.id);
+          return json({ok:true,changed:r.changed,signal:sig,stats:statsOf(st)});
+        }
+        if(path==='/api/bulk-flag'||path==='/api/bulk-unflag'){
+          const ids=Array.isArray(body.ids)?body.ids.slice(0,500):[];
+          if(!ids.length) return json({error:'ids array required'},400);
+          let flag=null;
+          if(path==='/api/bulk-flag'){ const v=validateFlag(body); if(v.error) return json({error:v.error},400); flag=v; }
+          const r=await setFlag(env,ids,flag,body.versions||{});
+          const st=await getState(env);
+          return json({ok:true,changed:r.changed,conflicts:r.conflicts,stats:statsOf(st)});
+        }
         if(path==='/api/contact-finder'){
           const urls=Array.isArray(body.urls)?body.urls.map(x=>String(x).trim()).filter(Boolean):[];
           if(!urls.length) return json({error:'urls array required (1 to 5 business website URLs)'},400);
@@ -563,9 +621,18 @@ async function handle(req,env){
         }
         if(path==='/api/sync'){
           // UI saveState bridge: update mutable fields only, never delete, never drop bot-new rows.
+          const hasFlag=(body.signals||[]).some(s=>'flagReason' in s);
+          if(hasFlag) await ensureFlagColumns(env);
           for(const s of (body.signals||[])){
-            await env.DB.prepare('UPDATE signals SET status=?,done_at=?,note=?,follow_up_date=?,lead_stage=?,updated_at=? WHERE id=?')
-              .bind(s.status||'pending',s.doneAt||null,s.note||'',s.followUpDate||null,s.leadStage||'new',now(),s.id).run();
+            if(hasFlag){
+              const v=('flagReason' in s&&s.flagReason)?validateFlag({reason:s.flagReason,color:s.flagColor,note:s.flagNote}):null;
+              await env.DB.prepare('UPDATE signals SET status=?,done_at=?,note=?,follow_up_date=?,lead_stage=?,flag_reason=?,flag_color=?,flag_note=?,flagged_at=?,updated_at=? WHERE id=?')
+                .bind(s.status||'pending',s.doneAt||null,s.note||'',s.followUpDate||null,s.leadStage||'new',
+                  v&&!v.error?v.reason:null, v&&!v.error?v.color:null, v&&!v.error?v.note:'', v&&!v.error?(s.flaggedAt||now()):null, now(),s.id).run();
+            }else{
+              await env.DB.prepare('UPDATE signals SET status=?,done_at=?,note=?,follow_up_date=?,lead_stage=?,updated_at=? WHERE id=?')
+                .bind(s.status||'pending',s.doneAt||null,s.note||'',s.followUpDate||null,s.leadStage||'new',now(),s.id).run();
+            }
           }
           if(body.settings) await env.DB.prepare("INSERT OR REPLACE INTO settings(key,value) VALUES('app',?)").bind(JSON.stringify(body.settings)).run();
           if(Array.isArray(body.savedFilters)){

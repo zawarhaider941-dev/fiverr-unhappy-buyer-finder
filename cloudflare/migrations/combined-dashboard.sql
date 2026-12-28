@@ -10,6 +10,7 @@ CREATE TABLE IF NOT EXISTS signals(
  is_sample INTEGER NOT NULL DEFAULT 0, done_at TEXT, note TEXT DEFAULT '', follow_up_date TEXT,
  lead_stage TEXT DEFAULT 'new', source TEXT, created_at TEXT, updated_at TEXT,
  version INTEGER NOT NULL DEFAULT 1, owner_id TEXT NOT NULL DEFAULT 'owner',
+ flag_reason TEXT, flag_color TEXT, flag_note TEXT DEFAULT '', flagged_at TEXT,
  UNIQUE(signature,is_sample));
 CREATE INDEX IF NOT EXISTS idx_signals_status ON signals(status,is_sample);
 CREATE TABLE IF NOT EXISTS contacts(
