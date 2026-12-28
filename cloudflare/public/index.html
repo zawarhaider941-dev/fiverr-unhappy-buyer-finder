@@ -1787,7 +1787,7 @@
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
         clearTimeout(_syncTimer);
         _syncTimer = setTimeout(() => {
-          fetch('/api/sync', { method:'POST', headers:{'content-type':'application/json'},
+          fetch('/api/sync', { method:'POST', headers:{'content-type':'application/json','x-csrf-token':(window.__crCsrf?window.__crCsrf():'')},
             body: JSON.stringify({ signals: state.signals, settings: state.settings, savedFilters: state.savedFilters }) }).catch(()=>{});
         }, 400);
       }
@@ -1799,7 +1799,7 @@
 
       function applyTheme() {
         let storedTheme = null, storedAccent = null;
-        try { storedTheme = localStorage.getItem('signaldesk-theme'); storedAccent = localStorage.getItem('signaldesk-accent'); } catch (e) {}
+        try { var _p=window.__crCookie?JSON.parse(window.__crCookie('cr_prefs')||'{}'):{}; storedTheme=_p.theme||localStorage.getItem('signaldesk-theme'); storedAccent=_p.accent||localStorage.getItem('signaldesk-accent'); } catch (e) {}
         const th = storedTheme || (state.settings && state.settings.theme) || 'dark';
         const ac = storedAccent || (state.settings && state.settings.accent) || 'lime';
         if (state.settings) { state.settings.theme = th; state.settings.accent = ac; }
@@ -3735,7 +3735,7 @@
           const th = stTheme.getAttribute('data-set-theme');
           settingsDraft.theme = th;
           state.settings.theme = th;
-          try { localStorage.setItem('signaldesk-theme', th); } catch (e) {}
+          try { localStorage.setItem('signaldesk-theme', th); if(window.__crSetPrefs)window.__crSetPrefs({theme:th}); } catch (e) {}
           saveState();
           applyTheme();
           render(true);
@@ -3747,7 +3747,7 @@
           const ac = stAccent.getAttribute('data-set-accent');
           settingsDraft.accent = ac;
           state.settings.accent = ac;
-          try { localStorage.setItem('signaldesk-accent', ac); } catch (e) {}
+          try { localStorage.setItem('signaldesk-accent', ac); if(window.__crSetPrefs)window.__crSetPrefs({accent:ac}); } catch (e) {}
           saveState();
           applyTheme();
           render(true);
@@ -3917,7 +3917,7 @@
   </script>
 <div id="sd-login" style="display:none;position:fixed;inset:0;z-index:9999;background:#0B0C0E;color:#fff;align-items:center;justify-content:center;padding:20px">
   <div style="width:100%;max-width:360px;background:#14161a;border:1px solid #2a2e35;border-radius:20px;padding:28px">
-    <div style="font-size:26px;font-weight:800">Signal<span style="color:#B8FF00">Desk</span></div>
+    <div style="font-size:26px;font-weight:800">Comment<span style="color:#B8FF00">Radar</span></div>
     <p style="color:#9aa3ad;font-size:14px;margin:8px 0 20px">Owner login. Ye app sirf tumhare liye hai.</p>
     <input id="sd-pw" type="password" autocomplete="current-password" placeholder="App password" style="width:100%;box-sizing:border-box;background:#0B0C0E;border:1px solid #2a2e35;border-radius:12px;padding:14px;color:#fff;font-size:16px">
     <div id="sd-err" style="color:#ff6b6b;font-size:13px;min-height:18px;margin:8px 0"></div>
@@ -3936,6 +3936,28 @@
     if(btn) btn.addEventListener('click',go);
     if(pw) pw.addEventListener('keydown',function(e){ if(e.key==='Enter') go(); });
     fetch('/api/me').then(function(r){ if(!r.ok) show(); }).catch(show);
+  });
+})();
+</script>
+
+<div id="cr-consent" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;background:#14161a;border:1px solid #2a2e35;border-radius:16px;padding:14px 16px;color:#e8ecf1;font-size:13px;box-shadow:0 12px 40px rgba(0,0,0,.5)">
+  <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+    <span>CommentRadar cookies use karta hai: login session, theme aur filter preferences, taake tumhara data doosri session se conflict na ho. Koi tracking cookie nahi.</span>
+    <button id="cr-consent-ok" style="background:#B8FF00;color:#0B0C0E;border:0;border-radius:10px;padding:10px 18px;font-weight:800;cursor:pointer">Samajh gaya</button>
+  </div>
+</div>
+<script>
+(function(){
+  function getC(n){var m=document.cookie.match(new RegExp('(?:^|; )'+n+'=([^;]*)'));return m?decodeURIComponent(m[1]):null;}
+  window.__crCookie=getC;
+  window.__crSetPrefs=function(p){try{var cur={};try{cur=JSON.parse(getC('cr_prefs')||'{}');}catch(e){}
+    Object.assign(cur,p);document.cookie='cr_prefs='+encodeURIComponent(JSON.stringify(cur))+'; Secure; SameSite=Lax; Path=/; Max-Age=31536000';}catch(e){}};
+  window.__crCsrf=function(){return getC('cr_csrf')||'';};
+  document.addEventListener('DOMContentLoaded',function(){
+    if(!getC('cr_consent')){var el=document.getElementById('cr-consent');if(el)el.style.display='block';}
+    var b=document.getElementById('cr-consent-ok');
+    if(b)b.addEventListener('click',function(){document.cookie='cr_consent=1; Secure; SameSite=Lax; Path=/; Max-Age=31536000';
+      var el=document.getElementById('cr-consent');if(el)el.style.display='none';});
   });
 })();
 </script>

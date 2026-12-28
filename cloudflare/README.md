@@ -58,3 +58,11 @@ npm test   # 6 tests: seed counts, price ranges, token+dedupe+fuzzy+tick, bulk/f
 - Sample signals `is_sample=1` labelled hain, Settings se hide ho sakte hain.
 - Real pfp: `buyerAvatarUrl` mile to tasveer, warna initials. URL invent nahi hota.
 - Price range `$200-$400` waisa hi dikhta hai, `$200,400` nahi banta.
+
+## Cookies, CSRF, data conflicts
+- `cr_session`: signed owner session cookie, HttpOnly + Secure + SameSite=Lax, 30 days. Old `sd_session` accepted until expiry.
+- `cr_csrf`: double-submit CSRF token cookie (Secure + SameSite=Lax); state-changing session API calls must send `x-csrf-token`. Bot-token routes exempt. Cross-origin requests blocked.
+- `cr_prefs`: non-sensitive preferences only (theme, accent, view, filters), Secure + SameSite=Lax, 1 year. No password/token/lead data in prefs.
+- `cr_consent`: cookie notice acknowledgement, 1 year. No tracking cookies.
+- Data isolation: signals/contacts/saved filters keyed by `owner_id`, settings key `app:owner`.
+- Optimistic concurrency: every signal has `version`; tick/untick/follow-up/note/stage/sync accept `expectedVersion` (or per-signal `version` in sync). Stale write returns HTTP 409 with the current signal instead of overwriting. Migration: `migrations/0003_cookies_conflicts.sql` (apply remote before deploy: `npm run db:migrate:remote`).

@@ -8,6 +8,7 @@ function makeEnv() {
   const db = new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_seed.sql', import.meta.url), 'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0003_cookies_conflicts.sql', import.meta.url), 'utf8'));
   const DB = {
     prepare(sql) {
       let args = [];
@@ -22,10 +23,14 @@ function makeEnv() {
   };
   return { DB, BOT_TOKEN: 'test-token', APP_PASSWORD: 'test-pass-123', SESSION_SECRET: 'test-session-secret', ASSETS: { fetch: async () => new Response('<html>CommentRadar</html>', { headers: { 'content-type': 'text/html' } }) } };
 }
-let COOKIE='';
+let COOKIE=''; let CSRF='';
 const req = (path, opts = {}) => new Request('https://commentradar.example' + path, {...opts, headers:{...(opts.headers||{}), ...(COOKIE?{cookie:COOKIE}:{})}});
-const post = (path, body, token) => req(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
-async function login(env){ COOKIE=''; const r=await worker.fetch(post('/api/login',{password:'test-pass-123'}),env); assert.equal(r.status,200); COOKIE=(r.headers.get('set-cookie')||'').split(';')[0]; assert.match(COOKIE,/^sd_session=/); return r; }
+const post = (path, body, token) => req(path, { method: 'POST', headers: { 'content-type': 'application/json', ...(CSRF?{'x-csrf-token':CSRF}:{}), ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: JSON.stringify(body) });
+async function login(env){ COOKIE=''; CSRF=''; const r=await worker.fetch(post('/api/login',{password:'test-pass-123'}),env); assert.equal(r.status,200);
+  const sc=r.headers.get('set-cookie')||'';
+  COOKIE=[...sc.matchAll(/(cr_session=[^;,]+|cr_csrf=[^;,]+)/g)].map(m=>m[1]).join('; ');
+  CSRF=(sc.match(/cr_csrf=([^;,]+)/)||[])[1]||'';
+  assert.match(COOKIE,/cr_session=owner\./); assert.ok(CSRF); return r; }
 
 test('seed: 7 real pending + 11 sample labelled', async () => {
   const env = makeEnv(); await login(env);
@@ -112,7 +117,8 @@ test('security: unauth 401, wrong password, headers, bot token still works', asy
   r = await worker.fetch(post('/api/login', {password:'wrong'}), env);
   assert.equal(r.status, 401);
   r = await login(env);
-  assert.match(r.headers.get('set-cookie')||'', /HttpOnly; Secure; SameSite=Strict/);
+  assert.match(r.headers.get('set-cookie')||'', /cr_session=[^;]+; HttpOnly; Secure; SameSite=Lax/);
+  assert.match(r.headers.get('set-cookie')||'', /cr_csrf=[^;]+; Secure; SameSite=Lax/);
   r = await worker.fetch(req('/api/state'), env);
   assert.equal(r.status, 200);
   COOKIE='';
@@ -121,4 +127,37 @@ test('security: unauth 401, wrong password, headers, bot token still works', asy
   r = await worker.fetch(req('/api/health'), env);
   assert.equal(r.status, 200);
   const h = await r.json(); assert.equal(h.ok, true); assert.equal(h.stats, undefined);
+});
+
+test('cookies: csrf required, prefs cookie, version conflict 409', async () => {
+  const env = makeEnv(); await login(env);
+  const st = await (await worker.fetch(req('/api/state'), env)).json();
+  const s0 = st.signals.find(s => !s.isSample);
+  assert.equal(s0.version, 1); assert.equal(s0.ownerId, 'owner');
+  // state-changing without CSRF header -> 403
+  let r = await worker.fetch(req('/api/tick', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({id:s0.id}) }), env);
+  assert.equal(r.status, 403);
+  // prefs cookie set + read back, non-sensitive only
+  r = await worker.fetch(post('/api/prefs', { prefs:{ theme:'light', accent:'lime', view:'pending', password:'nope' } }), env);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('set-cookie')||'', /cr_prefs=[^;]+; Secure; SameSite=Lax/);
+  const prefsCookie = (r.headers.get('set-cookie')||'').split(';')[0];
+  const savedCookie = COOKIE; COOKIE = savedCookie + '; ' + prefsCookie;
+  const pr = await (await worker.fetch(req('/api/prefs'), env)).json();
+  assert.equal(pr.prefs.theme, 'light'); assert.equal(pr.prefs.password, undefined);
+  COOKIE = savedCookie;
+  // version conflict: tick with stale version after a note update bumps version
+  r = await worker.fetch(post('/api/note', { id:s0.id, note:'first', expectedVersion:1 }), env);
+  assert.equal(r.status, 200);
+  r = await worker.fetch(post('/api/tick', { id:s0.id, expectedVersion:1 }), env);
+  assert.equal(r.status, 409);
+  const conflict = await r.json();
+  assert.equal(conflict.current.version, 2); assert.equal(conflict.current.note, 'first');
+  assert.equal(conflict.current.status, 'pending');
+  // correct version succeeds
+  r = await worker.fetch(post('/api/tick', { id:s0.id, expectedVersion:2 }), env);
+  assert.equal(r.status, 200);
+  const st2 = await (await worker.fetch(req('/api/state'), env)).json();
+  const s1 = st2.signals.find(s => s.id === s0.id);
+  assert.equal(s1.status, 'done'); assert.equal(s1.version, 3);
 });
