@@ -46,13 +46,15 @@ Dedupe exact + fuzzy, tick kabhi reset nahi hota, unlimited leads.
 - `POST /api/contact-finder` `{urls:[...max 5], signalId?}` Public Business Contact Finder: business's own site only (home, /contact, /contact-us), robots.txt respected, marketplace/social domains + private IPs blocked (SSRF guard), 8s timeout, 1MB cap, no guessing/deobfuscation, junk filtered, opt-out suppression checked, saved to contacts with source_url (+ signal_id link when signalId given). Returns per-site found/blocked/errors.
 - Bot sync signal fields include `buyerProfileUrl` / `sellerProfileUrl` (public Fiverr profile links; invalid values sanitized to the known username). Contact button on every lead card/detail shows public links only: buyer profile, seller profile, seller gig, saved public business contact + source, or "No public contact found" with a Find public contact button. No buyer email/phone harvesting, no pitch automation.
 - Migration `0004_contact_finder.sql`: `signals.seller_profile_url`, `contacts.signal_id` + profile backfill. Worker also runs pre-0004 (fallbacks), apply remote with `npm run db:migrate:remote`.
+- `POST /api/website-intel` `{url}` Website Intelligence (shown in the Contacts tools view): scans the official business website and up to four conventional contact/about paths; extracts published email, `tel:` phone, WhatsApp links, LinkedIn/social URLs linked by the business, Organization/LocalBusiness name and description, plus 17 common technology indicators. Results include source-page URLs, extraction method/confidence where available, and are saved/upserted in `website_intel`; `GET /api/state` returns them as `websiteIntel`. Uses the existing robots.txt checks, same-site redirect policy, timeouts, response-size limit, SSRF/marketplace/social URL blocklist, domain opt-out check, CSRF and a 6-scan/minute limit. It never fetches Fiverr or LinkedIn profiles, never infers a person's phone/email from a username, and does not enrich Fiverr buyers. This is a Cloudflare-compatible, limited OpenTechalyzer-inspired subset—not the upstream 588-fingerprint engine, full CLI, or MCP server. See `THIRD_PARTY_NOTICES.md`.
+- Migration `0006_website_intelligence.sql`: creates the persistent `website_intel` report table. Apply with `npm run db:migrate:remote` before deploying the updated Worker.
 - `POST /api/profile-finder` `{username}` Public Profile Finder (Sherlock-style, manual button per lead in the contact panel): checks the same username on a fixed allowlist of 20 public sites (GitHub, GitLab, X, Instagram, Facebook, YouTube, TikTok, Pinterest, Reddit, Medium, DEV, Behance, Dribbble, Product Hunt, Twitch, Spotify, SoundCloud, about.me, Linktree, Fiverr). HEAD/GET status only, 5s timeout each, concurrency 5, redirects never followed, username `^[A-Za-z0-9_.-]{2,40}$`, allowlist hostnames only (SSRF guard), CSRF + rate limit 10/min per IP+session. Returns `found` / `not_found` / `unknown` per site. Possible matches only: the same username does not prove it is the same person, confirm manually. False positives are expected; sites that block bots return `unknown`. LinkedIn is never fetched, manual public search link only. No login, no content scraping, no email/phone.
 - `POST /api/saved-filters` `/api/settings` `/api/sync` (UI bridge)
 
 ## Tests
 
 ```bash
-npm test   # 21 tests: seed, price, dedupe, contacts, security, contact finder (blocked/SSRF/fixture/junk/robots/suppression), profile urls, public profile finder (sanitize/allowlist/mock fetch/LinkedIn never fetched/CSRF)
+npm test   # includes website-intel tests for official-site extraction, evidence URLs, persistence, marketplace blocking, robots.txt, opt-out, and CSRF
 ```
 
 ## Sach / limits
@@ -60,6 +62,8 @@ npm test   # 21 tests: seed, price, dedupe, contacts, security, contact finder (
 - Free tier: Workers + D1 free limits ke andar hai is scale par.
 - Public link hai: jo link kholega woh leads dekh sakega aur tick bhi kar sakega.
   Private karna ho to Cloudflare Access lagana hoga (baad ka step).
+- Website Intelligence scans official business websites only; phone numbers, emails and social links are returned only when published or linked by that business site. A missing value means it was not found on the checked pages, not that it does not exist.
+- Technology results cover 17 common signatures and are evidence-based hints, not a complete stack audit or a guarantee that a technology is actively used.
 - Sample signals `is_sample=1` labelled hain, Settings se hide ho sakte hain.
 - Real pfp: `buyerAvatarUrl` mile to tasveer, warna initials. URL invent nahi hota.
 - Price range `$200-$400` waisa hi dikhta hai, `$200,400` nahi banta.
