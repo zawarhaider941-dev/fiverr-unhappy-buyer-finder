@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script>
     tailwind.config = {
@@ -1447,6 +1447,26 @@
       .search-suggestions { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; }
       .folded-search.expanded { z-index: 90; }
     }
+
+    /* Mobile performance (2026-12-28 lag fix): same look, cheaper paint */
+    @media (max-width: 767px) {
+      body { animation: none !important; background-attachment: scroll !important; }
+      .surface-3d, .btn-dark, .comment-3d, .bulk-bar {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+      .surface-3d { background: linear-gradient(145deg, #1D1F24 0%, #141518 100%) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,0.14), 0 10px 24px -18px rgba(0,0,0,0.8) !important; }
+      html[data-theme="light"] .surface-3d { background: linear-gradient(145deg, #FFFFFF 0%, #EEF2F7 100%) !important; }
+      .btn-dark { background: #1E2025 !important; }
+      html[data-theme="light"] .btn-dark { background: #FFFFFF !important; }
+      #top-header, #mobile-bottom-nav { backdrop-filter: blur(12px) !important; -webkit-backdrop-filter: blur(12px) !important; }
+      .tilt-card { will-change: auto; transform: none !important; }
+      .stagger-item { animation: none !important; opacity: 1 !important; }
+      .surface-3d:hover, .stack-bar:hover { transform: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+    }
   </style>
 </head>
 <body class="bg-obsidian text-white min-h-screen">
@@ -1635,7 +1655,7 @@
 
         if (sig && sig.buyerAvatarUrl) {
           return `<span class="pfp-ring ${highRing} ${extraClass || ''}" style="width:${size}px;height:${size}px;">
-            <img src="${escapeHtml(sig.buyerAvatarUrl)}" alt="${escapeHtml(name)}" class="w-full h-full object-cover" onerror="this.outerHTML='<span class=&quot;relative z-10 font-display font-bold text-white&quot;>' + '${initials}' + '</span>'" />
+            <img loading="lazy" decoding="async" src="${escapeHtml(sig.buyerAvatarUrl)}" alt="${escapeHtml(name)}" class="w-full h-full object-cover" onerror="this.outerHTML='<span class=&quot;relative z-10 font-display font-bold text-white&quot;>' + '${initials}' + '</span>'" />
           </span>`;
         }
 
@@ -2938,7 +2958,7 @@
             </div>
 
             <div class="flex flex-col gap-3.5">
-              ${filtered.length ? filtered.map((s, idx) => renderPendingRowCard(s, idx)).join('') : '<div class="surface-3d p-10 text-center text-muted">No pending cards match this filter.</div>'}
+              ${filtered.length ? filtered.slice(0, ui.pendingLimit || 8).map((s, idx) => renderPendingRowCard(s, idx)).join('') + (filtered.length > (ui.pendingLimit || 8) ? `<button type="button" id="pending-show-more" class="btn-dark h-11 px-5 text-[13px] font-bold mx-auto">Show more (${filtered.length - (ui.pendingLimit || 8)} remaining)</button>` : '') : '<div class="surface-3d p-10 text-center text-muted">No pending cards match this filter.</div>'}
             </div>
           </div>
         `;
@@ -3546,8 +3566,8 @@
 
       function bindViewEvents() {
         const pSearch = document.getElementById('pending-search');
-        if (pSearch) pSearch.addEventListener('input', e => { ui.pendingFilters.search = e.target.value; const pos = e.target.selectionStart; render(true); const n = document.getElementById('pending-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } });
-        const fCat = document.getElementById('filter-category'); if (fCat) fCat.addEventListener('change', e => { ui.pendingFilters.categoryId = e.target.value; ui.pendingFilters.subcategory = 'all'; render(true); });
+        if (pSearch) pSearch.addEventListener('input', e => { ui.pendingFilters.search = e.target.value; ui.pendingLimit = 8; const pos = e.target.selectionStart; clearTimeout(window._pSearchT); window._pSearchT = setTimeout(() => { render(true); const n = document.getElementById('pending-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } }, 150); });
+        const fCat = document.getElementById('filter-category'); if (fCat) fCat.addEventListener('change', e => { ui.pendingFilters.categoryId = e.target.value; ui.pendingFilters.subcategory = 'all'; ui.pendingLimit = 8; render(true); });
         const fRat = document.getElementById('filter-rating'); if (fRat) fRat.addEventListener('change', e => { ui.pendingFilters.rating = e.target.value; render(true); });
         const fDate = document.getElementById('filter-date'); if (fDate) fDate.addEventListener('change', e => { ui.pendingFilters.date = e.target.value; render(true); });
         const fScore = document.getElementById('filter-score'); if (fScore) fScore.addEventListener('change', e => { ui.pendingFilters.score = e.target.value; render(true); });
@@ -3555,6 +3575,7 @@
         const clearSub = document.getElementById('clear-sub-filter'); if (clearSub) clearSub.addEventListener('click', () => { ui.pendingFilters.subcategory = 'all'; render(true); });
         const resetF = document.getElementById('reset-pending-filters'); if (resetF) resetF.addEventListener('click', () => { ui.pendingFilters = { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest' }; render(true); });
 
+        const sm = document.getElementById('pending-show-more'); if (sm) sm.addEventListener('click', () => { ui.pendingLimit = (ui.pendingLimit || 8) + 12; render(true); });
         const ep = document.getElementById('export-pending-csv'); if (ep) ep.addEventListener('click', () => exportCsv('commentradar-pending.csv', ['Buyer','Category','Subcategory','Seller','Rating','Price','Score','Profile','Email','Comment'], getFilteredPending().map(s => [s.buyerName,getCategoryName(s.categoryId),s.subcategory,s.sellerName,s.rating ?? 'NO DATA',s.price ?? 'NO DATA',s.score,s.buyerProfileUrl || 'NO DATA',getSignalContact(s).email || 'NO DATA',s.comment])));
         const ed = document.getElementById('export-done-csv'); if (ed) ed.addEventListener('click', () => exportCsv('commentradar-done.csv', ['Buyer','Category','Seller','DoneAt','Note'], getAllSignals().filter(s => s.status === 'done').map(s => [s.buyerName,getCategoryName(s.categoryId),s.sellerName,s.doneAt,s.note || ''])));
         const ec = document.getElementById('export-contacts-csv'); if (ec) ec.addEventListener('click', () => exportCsv('commentradar-contacts.csv', ['Business','Email','Source','FoundAt','OptedOut'], getAllContacts().map(c => [c.business,c.email,c.sourceUrl,c.foundAt,c.optedOut?'Yes':'No'])));
@@ -3897,7 +3918,7 @@
       });
       applyTheme();
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
-      fetch('/api/state').then(r => { if(r.status===401 && window.__sdShowLogin) window.__sdShowLogin(); return r.json(); }).then(d => {
+      fetch('/api/state').then(r => r.json()).then(d => {
         if (d && Array.isArray(d.signals)) {
           state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || [];
           if (Array.isArray(d.savedFilters) && d.savedFilters.length) state.savedFilters = d.savedFilters;
@@ -3915,34 +3936,9 @@
       }, 950);
     })();
   </script>
-<div id="sd-login" style="display:none;position:fixed;inset:0;z-index:9999;background:#0B0C0E;color:#fff;align-items:center;justify-content:center;padding:20px">
-  <div style="width:100%;max-width:360px;background:#14161a;border:1px solid #2a2e35;border-radius:20px;padding:28px">
-    <div style="font-size:26px;font-weight:800">Comment<span style="color:#B8FF00">Radar</span></div>
-    <p style="color:#9aa3ad;font-size:14px;margin:8px 0 20px">Owner login. Ye app sirf tumhare liye hai.</p>
-    <input id="sd-pw" type="password" autocomplete="current-password" placeholder="App password" style="width:100%;box-sizing:border-box;background:#0B0C0E;border:1px solid #2a2e35;border-radius:12px;padding:14px;color:#fff;font-size:16px">
-    <div id="sd-err" style="color:#ff6b6b;font-size:13px;min-height:18px;margin:8px 0"></div>
-    <button id="sd-go" style="width:100%;background:#B8FF00;color:#0B0C0E;border:0;border-radius:12px;padding:14px;font-weight:800;font-size:16px">Login</button>
-  </div></div>
-<script>
-(function(){
-  function show(){var el=document.getElementById('sd-login'); if(el) el.style.display='flex';}
-  function hide(){var el=document.getElementById('sd-login'); if(el) el.style.display='none';}
-  window.__sdShowLogin=show;
-  document.addEventListener('DOMContentLoaded',function(){
-    var btn=document.getElementById('sd-go'), pw=document.getElementById('sd-pw'), err=document.getElementById('sd-err');
-    function go(){ err.textContent=''; fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:pw.value})})
-      .then(function(r){ if(r.ok){ hide(); location.reload(); } else if(r.status===429){ err.textContent='Bohat zyada try. 15 minute baad try karo.'; } else { err.textContent='Ghalat password.'; } })
-      .catch(function(){ err.textContent='Network error.'; }); }
-    if(btn) btn.addEventListener('click',go);
-    if(pw) pw.addEventListener('keydown',function(e){ if(e.key==='Enter') go(); });
-    fetch('/api/me').then(function(r){ if(!r.ok) show(); }).catch(show);
-  });
-})();
-</script>
-
 <div id="cr-consent" style="display:none;position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9998;background:#14161a;border:1px solid #2a2e35;border-radius:16px;padding:14px 16px;color:#e8ecf1;font-size:13px;box-shadow:0 12px 40px rgba(0,0,0,.5)">
   <div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
-    <span>CommentRadar cookies use karta hai: login session, theme aur filter preferences, taake tumhara data doosri session se conflict na ho. Koi tracking cookie nahi.</span>
+    <span>CommentRadar cookies use karta hai: session, theme aur filter preferences, taake tumhara data doosri session se conflict na ho. Koi tracking cookie nahi.</span>
     <button id="cr-consent-ok" style="background:#B8FF00;color:#0B0C0E;border:0;border-radius:10px;padding:10px 18px;font-weight:800;cursor:pointer">Samajh gaya</button>
   </div>
 </div>
