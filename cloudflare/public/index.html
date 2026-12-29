@@ -3119,7 +3119,7 @@
         ui.searchingLeadKey = key; ui.searchLeadResult = null; render(true);
         try {
           const d = await apiPost('/api/search-leads', { categoryId, subcategory: subcategory || undefined });
-          ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: d.message || 'Search queued.', newFound: d.newFound || 0, alreadyKnown: d.alreadyKnown || 0, checkedSellers: d.checkedSellers || 0, checkedReviews: d.checkedReviews || 0, queued: !!d.queued };
+          ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: d.message || 'Bot bhej diya hai.', newFound: d.newFound || 0, alreadyKnown: d.alreadyKnown || 0, checkedSellers: d.checkedSellers || 0, checkedReviews: d.checkedReviews || 0, queued: !!d.queued, nextRunPKT: d.nextRunPKT || null };
           if (Array.isArray(d.searchQueue)) state.searchQueue = d.searchQueue;
           showToast(d.newFound ? (d.newFound + ' new leads added to Pending') : 'Bot ko is category mein bhej diya, priority queue mein hai');
           try { const st = await (await fetch('/api/state')).json(); if (Array.isArray(st.signals)) state.signals = st.signals; if (Array.isArray(st.searchQueue)) state.searchQueue = st.searchQueue; if (Array.isArray(st.lastSearches)) state.lastSearches = st.lastSearches; } catch (e) {}
@@ -3161,14 +3161,16 @@
             </div>
 
             ${ui.searchLeadResult ? `<div class="surface-3d p-4 border border-limeacid/40" role="status">
-              <div class="font-display font-bold text-white text-[15px]">Search Leads: ${escapeHtml(ui.searchLeadResult.label)}</div>
-              <p class="text-[13px] text-white/80 mt-1">${escapeHtml(ui.searchLeadResult.message)}</p>
+              <div class="flex items-center gap-2.5">
+                <span class="relative flex h-3 w-3 shrink-0"><span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-limeacid opacity-60"></span><span class="relative inline-flex rounded-full h-3 w-3 bg-limeacid"></span></span>
+                <div class="font-display font-bold text-white text-[15px]">Bot bhej diya hai: ${escapeHtml(ui.searchLeadResult.label)}</div>
+              </div>
+              <p class="text-[13px] text-white/80 mt-1.5">${escapeHtml(ui.searchLeadResult.message)}</p>
               <div class="flex flex-wrap gap-2 mt-3 text-[12px] font-mono tabular-nums">
-                <span class="px-3 py-1 rounded-full bg-limeacid text-obsidian font-bold">New found: ${ui.searchLeadResult.newFound}</span>
-                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Already known: ${ui.searchLeadResult.alreadyKnown}</span>
-                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Sellers checked: ${ui.searchLeadResult.checkedSellers}</span>
-                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Reviews checked: ${ui.searchLeadResult.checkedReviews}</span>
-                ${ui.searchLeadResult.queued ? '<span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 font-bold">Priority queue: next bot run</span>' : ''}
+                <span class="px-3 py-1 rounded-full bg-limeacid text-obsidian font-bold">Bot status: is category ko pehle search karega</span>
+                ${ui.searchLeadResult.nextRunPKT ? `<span class="px-3 py-1 rounded-full bg-white/10 text-white">Next run approx: ${escapeHtml(ui.searchLeadResult.nextRunPKT)}</span>` : ''}
+                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Is category mein pehle se leads: ${ui.searchLeadResult.alreadyKnown}</span>
+                ${ui.searchLeadResult.newFound ? `<span class="px-3 py-1 rounded-full bg-limeacid text-obsidian font-bold">New leads Pending mein: ${ui.searchLeadResult.newFound}</span>` : ''}
               </div>
             </div>` : ''}
             <div class="flex flex-col gap-3">

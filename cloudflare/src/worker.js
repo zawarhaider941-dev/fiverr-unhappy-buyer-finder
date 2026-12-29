@@ -645,6 +645,19 @@ export function leadSearchLimited(key,windowMs=600000){
   if(t-prev<windowMs) return Math.ceil((windowMs-(t-prev))/1000);
   leadSearchHits.set(key,t); return 0;
 }
+export function nextBotRunPKT(from=new Date()){
+  // Bot cron: every 6h aligned 02:51/08:51/14:51/20:51 Asia/Karachi (UTC+5).
+  const pkt=new Date(from.getTime()+5*3600000);
+  const slots=[2,8,14,20];
+  let next=null;
+  for(const h of slots){ const c=new Date(Date.UTC(pkt.getUTCFullYear(),pkt.getUTCMonth(),pkt.getUTCDate(),h,51,0));
+    if(c>pkt){ next=c; break; } }
+  if(!next) next=new Date(Date.UTC(pkt.getUTCFullYear(),pkt.getUTCMonth(),pkt.getUTCDate()+1,2,51,0));
+  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let hh=next.getUTCHours(); const ampm=hh>=12?'PM':'AM'; hh=hh%12||12;
+  return days[next.getUTCDay()]+' '+next.getUTCDate()+' '+months[next.getUTCMonth()]+', '+hh+':51 '+ampm+' PKT';
+}
 export async function runLeadSearch(env,body,fetchFn=fetch){
   const r=resolveLeadCategory(body||{});
   if(r.error) return {ok:false,error:r.error,status:400};
@@ -675,9 +688,9 @@ export async function runLeadSearch(env,body,fetchFn=fetch){
     const queueId=await queueLeadSearch(env,categoryId,subcategory,blocked);
     try{ await env.DB.prepare('INSERT INTO runs(id,ran_at,status,categories_checked,new_signals,note) VALUES(?,?,?,?,?,?)')
       .bind('run-'+Date.now(),now(),'Queued',label,0,'Search Leads: '+blocked+'. Queued priority for next bot run.').run(); }catch(e){}
-    return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,
+    return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,nextRunPKT:nextBotRunPKT(),
       newFound:0,alreadyKnown,checkedSellers:0,checkedReviews:0,reason:blocked,
-      message:'Bot ko "'+label+'" category specially bhej diya hai. Live search yahan se blocked hai ('+blocked+'), is liye ye category priority queue mein sab se pehle hai: agle bot run (har 6 ghante) mein bot pehle isi category mein ja kar fresh leads nikalega, naye solid leads Pending mein khud aa jayenge.'};
+      message:'Bot ko "'+label+'" mein specially bhej diya hai. Agle run mein bot sab se pehle isi category ko search karega aur fresh leads Pending mein dalega. Next run approx '+nextBotRunPKT()+'.'};
   }
   // Robots allows search (not the case today): we still never invent leads.
   // Queue for the research bot, which parses public gig reviews with proof.
