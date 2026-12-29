@@ -3121,8 +3121,8 @@
           const d = await apiPost('/api/search-leads', { categoryId, subcategory: subcategory || undefined });
           ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: d.message || 'Search queued.', newFound: d.newFound || 0, alreadyKnown: d.alreadyKnown || 0, checkedSellers: d.checkedSellers || 0, checkedReviews: d.checkedReviews || 0, queued: !!d.queued };
           if (Array.isArray(d.searchQueue)) state.searchQueue = d.searchQueue;
-          showToast(d.newFound ? (d.newFound + ' new leads added to Pending') : 'Search queued with priority for next bot run');
-          try { const st = await (await fetch('/api/state')).json(); if (Array.isArray(st.signals)) state.signals = st.signals; if (Array.isArray(st.searchQueue)) state.searchQueue = st.searchQueue; } catch (e) {}
+          showToast(d.newFound ? (d.newFound + ' new leads added to Pending') : 'Bot ko is category mein bhej diya, priority queue mein hai');
+          try { const st = await (await fetch('/api/state')).json(); if (Array.isArray(st.signals)) state.signals = st.signals; if (Array.isArray(st.searchQueue)) state.searchQueue = st.searchQueue; if (Array.isArray(st.lastSearches)) state.lastSearches = st.lastSearches; } catch (e) {}
         } catch (e) {
           ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: e.message, newFound: 0, alreadyKnown: 0, checkedSellers: 0, checkedReviews: 0, queued: true };
           showToast(e.message);
@@ -3133,7 +3133,8 @@
         const key = categoryId + '||' + (subcategory || 'all');
         const busy = ui.searchingLeadKey === key;
         const queued = (state.searchQueue || []).some(q => q.categoryId === categoryId && (q.subcategory || 'all') === (subcategory || 'all'));
-        return `<button type="button" data-search-leads="${escapeHtml(key)}" ${busy ? 'disabled' : ''} aria-label="Search fresh leads in ${escapeHtml(subcategory || getCategoryName(categoryId))}" class="${small ? 'h-9 px-3 text-[12px]' : 'h-10 px-4 text-[13px]'} rounded-full bg-limeacid text-obsidian font-bold inline-flex items-center gap-1.5 shrink-0 ${busy ? 'opacity-60' : 'hover:brightness-110'} transition">${busy ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="animate-spin" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg><span>Searching...</span>' : SEARCH_SVG + '<span>' + (queued ? 'Queued' : 'Search Leads') + '</span>'}</button>`;
+        const empty = !getAllSignals().some(x => x.status === 'pending' && !x.isSample && x.categoryId === categoryId && (!subcategory || x.subcategory === subcategory));
+        return `<button type="button" data-search-leads="${escapeHtml(key)}" ${busy ? 'disabled' : ''} aria-label="Search fresh leads in ${escapeHtml(subcategory || getCategoryName(categoryId))}" class="${small ? 'h-9 px-3 text-[12px]' : 'h-10 px-4 text-[13px]'} rounded-full bg-limeacid text-obsidian font-bold inline-flex items-center gap-1.5 shrink-0 ${empty && !queued ? 'ring-2 ring-limeacid/60 shadow-[0_0_18px_rgba(184,255,0,0.35)]' : ''} ${busy ? 'opacity-60' : 'hover:brightness-110'} transition">${busy ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="animate-spin" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg><span>Searching...</span>' : SEARCH_SVG + '<span>' + (queued ? 'Bot Queued' : 'Search Leads') + '</span>'}</button>`;
       }
       function renderCategories() {
         const q = (ui.categorySearch || '').trim().toLowerCase();
@@ -3182,7 +3183,7 @@
                         <div data-acc-icon="${escapeHtml(c.id)}" class="w-11 h-11 rounded-full transition-all duration-200 ${isOpen ? 'bg-limeacid text-obsidian' : 'bg-white/10 text-limeacid'} flex items-center justify-center shrink-0"><i data-lucide="${c.icon}" class="w-5 h-5"></i></div>
                         <div class="min-w-0">
                           <div class="font-display text-[16px] font-bold text-white truncate">${escapeHtml(c.name)}</div>
-                          <div class="text-[12px] text-muted tabular-nums">${c.subcategories.length} subcategories</div>
+                          <div class="text-[12px] text-muted tabular-nums">${c.subcategories.length} subcategories${(() => { const ls = (state.lastSearches || []).filter(q => q.categoryId === c.id).sort((a,b) => String(b.lastSearchedAt).localeCompare(String(a.lastSearchedAt)))[0]; const qd = (state.searchQueue || []).some(q => q.categoryId === c.id); return ls ? ' · Last searched ' + escapeHtml(formatRelative(ls.lastSearchedAt)) + (qd ? ' · bot queued' : '') : ' · Never searched'; })()}</div>
                         </div>
                       </div>
                       <div class="flex items-center gap-3 shrink-0">
@@ -4178,7 +4179,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
       fetch('/api/state').then(r => r.json()).then(d => {
         if (d && Array.isArray(d.signals)) {
-          state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || [];
+          state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || []; state.searchQueue = d.searchQueue || []; state.lastSearches = d.lastSearches || [];
           if (Array.isArray(d.savedFilters) && d.savedFilters.length) state.savedFilters = d.savedFilters;
           if (d.settings) { state.settings = Object.assign(defaultSettings(), d.settings); settingsDraft = JSON.parse(JSON.stringify(state.settings)); }
           applyTheme(); renderNavChrome(); render(true);

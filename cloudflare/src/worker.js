@@ -105,7 +105,11 @@ async function getState(env,req=null){
     savedFilters:filters.map(f=>({id:f.id,name:f.name,filters:JSON.parse(f.filters_json)})),
     searchQueue:await (async()=>{ try{ await ensureSearchQueue(env);
       return (await env.DB.prepare("SELECT * FROM search_queue WHERE status='queued' ORDER BY priority DESC, requested_at ASC").all()).results
-        .map(q=>({id:q.id,categoryId:q.category_id,subcategory:q.subcategory,status:q.status,priority:q.priority,requestedAt:q.requested_at,note:q.note}));
+        .map(q=>({id:q.id,categoryId:q.category_id,subcategory:q.subcategory,status:q.status,priority:q.priority,requestedAt:q.requested_at,lastSearchedAt:q.requested_at,note:q.note}));
+    }catch(e){ return []; } })(),
+    lastSearches:await (async()=>{ try{ await ensureSearchQueue(env);
+      return (await env.DB.prepare("SELECT * FROM search_queue ORDER BY requested_at DESC").all()).results
+        .map(q=>({id:q.id,categoryId:q.category_id,subcategory:q.subcategory,status:q.status,priority:q.priority,requestedAt:q.requested_at,lastSearchedAt:q.requested_at,note:q.note}));
     }catch(e){ return []; } })(),
     settings:setRow?JSON.parse(setRow.value):null, prefs:req?prefsFromCookie(req):null
   };
@@ -673,7 +677,7 @@ export async function runLeadSearch(env,body,fetchFn=fetch){
       .bind('run-'+Date.now(),now(),'Queued',label,0,'Search Leads: '+blocked+'. Queued priority for next bot run.').run(); }catch(e){}
     return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,
       newFound:0,alreadyKnown,checkedSellers:0,checkedReviews:0,reason:blocked,
-      message:'No fresh leads right now: '+blocked+'. "'+label+'" is queued with priority for the next bot run (every 6 hours), new solid leads will land in Pending automatically.'};
+      message:'Bot ko "'+label+'" category specially bhej diya hai. Live search yahan se blocked hai ('+blocked+'), is liye ye category priority queue mein sab se pehle hai: agle bot run (har 6 ghante) mein bot pehle isi category mein ja kar fresh leads nikalega, naye solid leads Pending mein khud aa jayenge.'};
   }
   // Robots allows search (not the case today): we still never invent leads.
   // Queue for the research bot, which parses public gig reviews with proof.
