@@ -1793,7 +1793,7 @@
       }
 
       function loadState() {
-        return { signals: [], contacts: [], websiteIntel: [], runs: [], settings: defaultSettings(), savedFilters: defaultSavedFilters() };
+        return { signals: [], contacts: [], runs: [], settings: defaultSettings(), savedFilters: defaultSavedFilters() };
       }
 
       let state = loadState();
@@ -1803,10 +1803,9 @@
         focusedIndex: -1, drawerOpen: false, botRunning: false, hasAnimatedKpis: false,
         pendingFilters: { search:'', categoryId:'all', subcategory:'all', rating:'all', date:'all', score:'all', sort:'oldest', flag:'all' }, flagPanelId:null, flagDraft:null, flaggedReason:'all',
         doneFilters: { search:'', date:'all' },
-        categorySearch: '', expandedCategoryId: 'digital-marketing', closedCategoryIds: {},
+        categorySearch: '', expandedCategoryId: 'digital-marketing', closedCategoryIds: {}, searchingLeadKey: null, searchLeadResult: null,
         selectedIds: [], saveFilterOpen: false, pitchModes: {},
-        statsRange: 'all', activityFilter: 'all', finderError: '', finderResult: null, finderResults: null, finderBusy: false, finderSignalId: null, finderUrls: '',
-        intelBusy: false, intelError: '', intelUrl: '', intelResult: null
+        statsRange: 'all', activityFilter: 'all', finderError: '', finderResult: null, finderResults: null, finderBusy: false, finderSignalId: null, finderUrls: ''
       };
 
       let charts = {}, undoTimer = null, scanTimer = null;
@@ -2305,32 +2304,6 @@
           ui.finderError = 'Contact finder needs the live backend. ' + String(e && e.message || e);
         } finally { ui.finderBusy = false; render(true); }
       }
-      async function runWebsiteIntel(rawUrl) {
-        const url = String(rawUrl || '').trim();
-        ui.intelError = ''; ui.intelResult = null;
-        if (!url) { ui.intelError = 'Enter an official business website URL.'; render(true); return; }
-        ui.intelBusy = true; render(true);
-        try {
-          const res = await fetch('/api/website-intel', {
-            method:'POST',
-            headers:{ 'content-type':'application/json', 'x-csrf-token':(window.__crCsrf ? window.__crCsrf() : '') },
-            body: JSON.stringify({ url })
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok || !data.ok) throw new Error(data.error || ('Website Intelligence failed (HTTP ' + res.status + ')'));
-          ui.intelResult = data.intel || null;
-          const st = await (await fetch('/api/state')).json();
-          if (Array.isArray(st.websiteIntel)) state.websiteIntel = st.websiteIntel;
-          if (Array.isArray(st.contacts)) state.contacts = st.contacts;
-          showToast('Website Intelligence complete');
-        } catch (e) {
-          ui.intelError = String(e && e.message || e);
-        } finally {
-          ui.intelBusy = false;
-          render(true);
-        }
-      }
-
       function toggleOptOut(id) {
         const c = state.contacts.find(x => x.id === id);
         if (!c) return;
@@ -3138,6 +3111,30 @@
         return `<div class="max-w-[920px]">${buildDetailInner(sig, false)}</div>`;
       }
 
+
+      const SEARCH_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>';
+      async function searchLeadsFor(categoryId, subcategory) {
+        const key = categoryId + '||' + (subcategory || 'all');
+        if (ui.searchingLeadKey) return;
+        ui.searchingLeadKey = key; ui.searchLeadResult = null; render(true);
+        try {
+          const d = await apiPost('/api/search-leads', { categoryId, subcategory: subcategory || undefined });
+          ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: d.message || 'Search queued.', newFound: d.newFound || 0, alreadyKnown: d.alreadyKnown || 0, checkedSellers: d.checkedSellers || 0, checkedReviews: d.checkedReviews || 0, queued: !!d.queued };
+          if (Array.isArray(d.searchQueue)) state.searchQueue = d.searchQueue;
+          showToast(d.newFound ? (d.newFound + ' new leads added to Pending') : 'Search queued with priority for next bot run');
+          try { const st = await (await fetch('/api/state')).json(); if (Array.isArray(st.signals)) state.signals = st.signals; if (Array.isArray(st.searchQueue)) state.searchQueue = st.searchQueue; } catch (e) {}
+        } catch (e) {
+          ui.searchLeadResult = { key, label: subcategory || getCategoryName(categoryId), message: e.message, newFound: 0, alreadyKnown: 0, checkedSellers: 0, checkedReviews: 0, queued: true };
+          showToast(e.message);
+        }
+        ui.searchingLeadKey = null; render(true);
+      }
+      function searchLeadsBtn(categoryId, subcategory, small) {
+        const key = categoryId + '||' + (subcategory || 'all');
+        const busy = ui.searchingLeadKey === key;
+        const queued = (state.searchQueue || []).some(q => q.categoryId === categoryId && (q.subcategory || 'all') === (subcategory || 'all'));
+        return `<button type="button" data-search-leads="${escapeHtml(key)}" ${busy ? 'disabled' : ''} aria-label="Search fresh leads in ${escapeHtml(subcategory || getCategoryName(categoryId))}" class="${small ? 'h-9 px-3 text-[12px]' : 'h-10 px-4 text-[13px]'} rounded-full bg-limeacid text-obsidian font-bold inline-flex items-center gap-1.5 shrink-0 ${busy ? 'opacity-60' : 'hover:brightness-110'} transition">${busy ? '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="animate-spin" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg><span>Searching...</span>' : SEARCH_SVG + '<span>' + (queued ? 'Queued' : 'Search Leads') + '</span>'}</button>`;
+      }
       function renderCategories() {
         const q = (ui.categorySearch || '').trim().toLowerCase();
         const pending = getAllSignals().filter(s => s.status === 'pending');
@@ -3162,13 +3159,25 @@
               <div class="text-[12px] text-muted tabular-nums shrink-0 px-2"><strong class="text-limeacid">${CATEGORIES.length}</strong> categories · <strong class="text-white">${totalSubs}</strong> subcategories</div>
             </div>
 
+            ${ui.searchLeadResult ? `<div class="surface-3d p-4 border border-limeacid/40" role="status">
+              <div class="font-display font-bold text-white text-[15px]">Search Leads: ${escapeHtml(ui.searchLeadResult.label)}</div>
+              <p class="text-[13px] text-white/80 mt-1">${escapeHtml(ui.searchLeadResult.message)}</p>
+              <div class="flex flex-wrap gap-2 mt-3 text-[12px] font-mono tabular-nums">
+                <span class="px-3 py-1 rounded-full bg-limeacid text-obsidian font-bold">New found: ${ui.searchLeadResult.newFound}</span>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Already known: ${ui.searchLeadResult.alreadyKnown}</span>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Sellers checked: ${ui.searchLeadResult.checkedSellers}</span>
+                <span class="px-3 py-1 rounded-full bg-white/10 text-white">Reviews checked: ${ui.searchLeadResult.checkedReviews}</span>
+                ${ui.searchLeadResult.queued ? '<span class="px-3 py-1 rounded-full bg-amber-400/20 text-amber-300 font-bold">Priority queue: next bot run</span>' : ''}
+              </div>
+            </div>` : ''}
             <div class="flex flex-col gap-3">
               ${filteredCats.length ? filteredCats.map(c => {
                 const count = mainCount[c.id] || 0;
                 const isOpen = q ? true : !(ui.closedCategoryIds && ui.closedCategoryIds[c.id]);
                 return `
                   <div class="surface-3d overflow-hidden">
-                    <button type="button" data-toggle-cat="${escapeHtml(c.id)}" class="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/5 text-left transition-colors">
+                    <div class="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-white/5 transition-colors">
+                    <button type="button" data-toggle-cat="${escapeHtml(c.id)}" class="flex-1 min-w-0 flex items-center justify-between gap-3 text-left">
                       <div class="flex items-center gap-3.5 min-w-0">
                         <div data-acc-icon="${escapeHtml(c.id)}" class="w-11 h-11 rounded-full transition-all duration-200 ${isOpen ? 'bg-limeacid text-obsidian' : 'bg-white/10 text-limeacid'} flex items-center justify-center shrink-0"><i data-lucide="${c.icon}" class="w-5 h-5"></i></div>
                         <div class="min-w-0">
@@ -3181,13 +3190,15 @@
                         <i data-lucide="chevron-down" data-acc-chev="${escapeHtml(c.id)}" class="w-4 h-4 text-muted accordion-chev ${isOpen ? 'open' : ''}"></i>
                       </div>
                     </button>
+                    ${searchLeadsBtn(c.id, null, false)}
+                    </div>
                     <div data-acc-body="${escapeHtml(c.id)}" class="accordion-body ${isOpen ? 'open' : ''}">
                       <div class="accordion-inner">
                         <div class="bg-obsidian/60 border-t border-line px-4 py-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                           <button type="button" data-filter-cat="${escapeHtml(c.id)}" class="cat-all-pill px-4 py-2.5 rounded-full text-[13px] font-bold flex items-center justify-between"><span>All ${escapeHtml(c.name)}</span><span class="cat-all-count font-mono text-[12px] px-2 py-0.5 rounded-full bg-white/10 tabular-nums">${count}</span></button>
                           ${c.visibleSubs.map(sub => {
                             const sc = subCount[c.id + '::' + sub] || 0;
-                            return `<button type="button" data-filter-sub="${escapeHtml(c.id)}||${escapeHtml(sub)}" class="px-4 py-2.5 rounded-full border border-line bg-panel hover:border-limeacid text-[13px] text-white flex items-center justify-between gap-2 text-left transition-colors"><span class="truncate">${escapeHtml(sub)}</span><span class="font-mono text-[12px] font-bold tabular-nums ${sc > 0 ? 'text-limeacid' : 'text-white/30'}">${sc}</span></button>`;
+                            return `<div class="flex items-center gap-2 min-w-0"><button type="button" data-filter-sub="${escapeHtml(c.id)}||${escapeHtml(sub)}" class="flex-1 min-w-0 px-4 py-2.5 rounded-full border border-line bg-panel hover:border-limeacid text-[13px] text-white flex items-center justify-between gap-2 text-left transition-colors"><span class="truncate">${escapeHtml(sub)}</span><span class="font-mono text-[12px] font-bold tabular-nums ${sc > 0 ? 'text-limeacid' : 'text-white/30'}">${sc}</span></button>${searchLeadsBtn(c.id, sub, true)}</div>`;
                           }).join('')}
                         </div>
                       </div>
@@ -3297,64 +3308,6 @@
                   ${r.status === 'none' ? '<div class="text-[12.5px] text-muted">No public email published on the checked pages.</div>' : ''}
                 </div>`).join('')}
               </div>` : ''}
-            </section>
-
-            <section class="surface-3d p-5 flex flex-col gap-4">
-              <div class="flex flex-wrap items-start justify-between gap-3">
-                <div class="flex items-start gap-3 min-w-0">
-                  <span class="w-11 h-11 rounded-2xl bg-limeacid/10 text-limeacid flex items-center justify-center shrink-0"><i data-lucide="scan-search" class="w-5 h-5"></i></span>
-                  <div class="min-w-0">
-                    <h2 class="font-display text-[20px] font-bold uppercase text-white">Website Intelligence</h2>
-                    <p class="text-[12.5px] text-muted mt-1 max-w-2xl">OpenTechalyzer-inspired business website scan: published email, phone, WhatsApp, LinkedIn/social links, company details and common technology signals. Source links are shown for every result.</p>
-                  </div>
-                </div>
-                <span class="text-[10px] uppercase tracking-wider font-bold rounded-full px-3 py-1.5 border border-line text-muted">Public business sites only</span>
-              </div>
-              <form id="website-intel-form" class="flex flex-col sm:flex-row gap-2.5">
-                <label for="website-intel-url" class="sr-only">Official business website URL</label>
-                <input id="website-intel-url" type="url" value="${escapeHtml(ui.intelUrl || '')}" placeholder="https://yourbusiness.com" class="min-w-0 flex-1 h-12 px-4 rounded-2xl bg-obsidian border border-line text-[13px] text-white placeholder:text-muted focus:outline-none focus:border-limeacid" />
-                <button type="submit" ${ui.intelBusy ? 'disabled' : ''} class="btn-lime h-12 px-5 text-[13px] inline-flex items-center justify-center gap-2 ${ui.intelBusy ? 'opacity-60 cursor-wait' : ''}"><i data-lucide="scan-search" class="w-4 h-4"></i>${ui.intelBusy ? 'Scanning...' : 'Scan website'}</button>
-              </form>
-              <p class="text-[11.5px] text-muted leading-relaxed">Enter the business's own website—not a Fiverr, LinkedIn, Instagram or other social profile. Respects robots.txt, stops on blocks, and does not guess or harvest private buyer contacts. Phone/email/social links are extracted only when published on the business website.</p>
-              ${ui.intelError ? `<div class="rounded-2xl bg-red-950/40 border border-red-400/20 text-red-200 px-4 py-3 text-[12.5px] font-semibold">${escapeHtml(ui.intelError)}</div>` : ''}
-              ${ui.intelResult ? `<div class="rounded-2xl bg-limeacid/10 border border-limeacid/20 text-limeacid px-4 py-3 text-[12px] font-semibold">Scan complete: ${ui.intelResult.emails.length} email(s), ${ui.intelResult.phoneNumbers.length} phone(s), ${ui.intelResult.whatsappNumbers.length} WhatsApp number(s), ${ui.intelResult.socialLinks.length} social link(s), ${ui.intelResult.technologies.length} technology signal(s).</div>` : ''}
-              ${(state.websiteIntel || []).length ? `
-                <div class="flex flex-col gap-3">
-                  ${(state.websiteIntel || []).map(report => `
-                    <article class="rounded-2xl border border-line bg-obsidian/70 p-4 flex flex-col gap-3">
-                      <div class="flex flex-wrap items-start justify-between gap-2">
-                        <div class="min-w-0">
-                          <div class="font-display text-[16px] font-bold text-white">${escapeHtml(report.companyName || report.business || report.domain)}</div>
-                          <a href="https://${escapeHtml(report.domain)}" target="_blank" rel="noopener noreferrer" class="text-[11.5px] text-limeacid underline break-all">${escapeHtml(report.domain)}</a>
-                          ${report.description ? `<p class="text-[12px] text-muted mt-1">${escapeHtml(report.description)}</p>` : ''}
-                          ${report.companyNameSource ? `<p class="text-[10.5px] text-muted mt-1">Identity source: ${escapeHtml(report.companyNameSource)} · Confidence ${escapeHtml(report.companyNameConfidence)}%</p>` : ''}
-                        </div>
-                        <span class="text-[10.5px] text-muted shrink-0">Scanned ${escapeHtml(formatDateTime(report.scannedAt))}</span>
-                      </div>
-                      <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div class="rounded-xl bg-white/[0.03] p-3">
-                          <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">Public email</div>
-                          ${(report.emails || []).length ? report.emails.map(item => `<div class="mb-1.5 last:mb-0"><a href="mailto:${escapeHtml(item.email)}" class="text-[12.5px] text-limeacid break-all underline">${escapeHtml(item.email)}</a><div class="text-[10px] text-muted">Source: <a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline">${escapeHtml(item.sourceUrl)}</a></div></div>`).join('') : '<span class="text-[11px] text-muted">None published on checked pages.</span>'}
-                        </div>
-                        <div class="rounded-xl bg-white/[0.03] p-3">
-                          <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">Public phone / WhatsApp</div>
-                          ${(report.phoneNumbers || []).map(item => `<div class="mb-1.5 last:mb-0"><a href="tel:${escapeHtml(item.value)}" class="text-[12.5px] text-white underline">${escapeHtml(item.value)}</a><div class="text-[10px] text-muted">${escapeHtml(item.method)} · <a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline">source</a></div></div>`).join('')}
-                          ${(report.whatsappNumbers || []).map(item => `<div class="mb-1.5 last:mb-0"><span class="text-[12px] text-limeacid">WhatsApp ${escapeHtml(item.value)}</span><div class="text-[10px] text-muted"><a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noopener noreferrer" class="underline">source</a></div></div>`).join('')}
-                          ${!(report.phoneNumbers || []).length && !(report.whatsappNumbers || []).length ? '<span class="text-[11px] text-muted">None published on checked pages.</span>' : ''}
-                        </div>
-                        <div class="rounded-xl bg-white/[0.03] p-3">
-                          <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">LinkedIn & social links</div>
-                          ${(report.socialLinks || []).length ? report.socialLinks.map(item => `<div class="text-[12px] mb-1.5"><span class="text-muted">${escapeHtml(item.platform)}:</span> <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="text-limeacid underline break-all">${escapeHtml(item.url)}</a></div>`).join('') : '<span class="text-[11px] text-muted">No official social links found.</span>'}
-                        </div>
-                        <div class="rounded-xl bg-white/[0.03] p-3">
-                          <div class="text-[10px] font-bold uppercase tracking-wider text-muted mb-2">Technology signals</div>
-                          ${(report.technologies || []).length ? report.technologies.map(item => `<div class="text-[11.5px] mb-1.5"><span class="text-white font-semibold">${escapeHtml(item.name)}</span><span class="text-muted"> · ${escapeHtml(item.category)} · ${escapeHtml(item.confidence)}%</span><div class="text-[10px] text-muted"><a href="${escapeHtml(item.evidenceUrl)}" target="_blank" rel="noopener noreferrer" class="underline">Evidence page</a></div></div>`).join('') : '<span class="text-[11px] text-muted">No supported technology signals found.</span>'}
-                        </div>
-                      </div>
-                      <div class="text-[10px] text-muted">Pages checked: ${(report.sourcePages || []).map(url => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" class="underline break-all">${escapeHtml(url)}</a>`).join(' · ')}</div>
-                    </article>
-                  `).join('')}
-                </div>` : '<div class="rounded-2xl border border-dashed border-line p-6 text-center text-[12px] text-muted">No Website Intelligence reports saved yet. Scan an official business website above.</div>'}
             </section>
 
             <section class="surface-3d overflow-hidden">
@@ -3848,8 +3801,6 @@
         const dSearch = document.getElementById('done-search'); if (dSearch) dSearch.addEventListener('input', e => { ui.doneFilters.search = e.target.value; const pos = e.target.selectionStart; render(true); const n = document.getElementById('done-search'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } });
         const dDate = document.getElementById('done-date-filter'); if (dDate) dDate.addEventListener('change', e => { ui.doneFilters.date = e.target.value; render(true); });
         const ff = document.getElementById('email-finder-form'); if (ff) ff.addEventListener('submit', e => { e.preventDefault(); runPublicEmailLookup(document.getElementById('finder-urls-input').value); });
-        const wif = document.getElementById('website-intel-form'); if (wif) wif.addEventListener('submit', e => { e.preventDefault(); runWebsiteIntel(document.getElementById('website-intel-url').value); });
-        const wii = document.getElementById('website-intel-url'); if (wii) wii.addEventListener('input', e => { ui.intelUrl = e.target.value; });
         const fta = document.getElementById('finder-urls-input'); if (fta) fta.addEventListener('input', e => { ui.finderUrls = e.target.value; });
         const fcl = document.getElementById('finder-clear-lead'); if (fcl) fcl.addEventListener('click', () => { ui.finderSignalId = null; render(true); });
         const ar = document.getElementById('activity-run-now'); if (ar) ar.addEventListener('click', simulateBotRun);
@@ -4034,6 +3985,7 @@
           return;
         }
         const sn = e.target.closest('[data-save-note]'); if (sn) { const id = sn.getAttribute('data-save-note'); const sig = state.signals.find(s => s.id === id); const ta = document.getElementById(ui.drawerOpen ? 'drawer-note-input' : 'detail-note-input'); if (sig && ta) { sig.note = ta.value.trim(); saveState(); render(true); showToast('Note saved'); } return; }
+        const sl = e.target.closest('[data-search-leads]'); if (sl) { e.stopPropagation(); const p = sl.getAttribute('data-search-leads').split('||'); searchLeadsFor(p[0], p[1] === 'all' ? null : p[1]); return; }
         const fc = e.target.closest('[data-filter-cat]'); if (fc) { ui.pendingFilters.categoryId = fc.getAttribute('data-filter-cat'); ui.pendingFilters.subcategory = 'all'; navigate('pending'); return; }
         const fs = e.target.closest('[data-filter-sub]'); if (fs) { const p = fs.getAttribute('data-filter-sub').split('||'); ui.pendingFilters.categoryId = p[0]; ui.pendingFilters.subcategory = p[1]; navigate('pending'); return; }
         const tc = e.target.closest('[data-toggle-cat]');
@@ -4226,7 +4178,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
       fetch('/api/state').then(r => r.json()).then(d => {
         if (d && Array.isArray(d.signals)) {
-          state.signals = d.signals; state.contacts = d.contacts || []; state.websiteIntel = d.websiteIntel || []; state.runs = d.runs || [];
+          state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || [];
           if (Array.isArray(d.savedFilters) && d.savedFilters.length) state.savedFilters = d.savedFilters;
           if (d.settings) { state.settings = Object.assign(defaultSettings(), d.settings); settingsDraft = JSON.parse(JSON.stringify(state.settings)); }
           applyTheme(); renderNavChrome(); render(true);
