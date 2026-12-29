@@ -3128,6 +3128,30 @@
           showToast(e.message);
         }
         ui.searchingLeadKey = null; render(true);
+        if (ui.searchLeadResult && ui.searchLeadResult.queued) pollSearchLeads(categoryId, subcategory);
+      }
+      let searchPollTimer = null;
+      function pollSearchLeads(categoryId, subcategory) {
+        if (searchPollTimer) clearInterval(searchPollTimer);
+        const beforeIds = new Set(state.signals.map(x => x.id));
+        let tries = 0;
+        searchPollTimer = setInterval(async () => {
+          tries++;
+          if (tries > 90) { clearInterval(searchPollTimer); return; }
+          try {
+            const st = await (await fetch('/api/state')).json();
+            if (!Array.isArray(st.signals)) return;
+            const fresh = st.signals.filter(x => !beforeIds.has(x.id) && !x.isSample && x.categoryId === categoryId && (!subcategory || x.subcategory === subcategory));
+            const stillQueued = (st.searchQueue || []).some(q => q.categoryId === categoryId && (q.subcategory || 'all') === (subcategory || 'all'));
+            state.signals = st.signals; state.searchQueue = st.searchQueue || []; state.lastSearches = st.lastSearches || [];
+            if (fresh.length || !stillQueued) {
+              clearInterval(searchPollTimer);
+              ui.pendingFilters = { search:'', categoryId, subcategory: subcategory || 'all', rating:'all', date:'all', score:'all', sort:'newest', flag:'all' };
+              navigate('pending');
+              showToast(fresh.length ? (fresh.length + ' new leads aa gaye, NEW badge ke sath') : 'Bot search complete, is category ke leads ye hain');
+            } else if (ui.view === 'categories') render(true);
+          } catch (e) {}
+        }, 20000);
       }
       function searchLeadsBtn(categoryId, subcategory, small) {
         const key = categoryId + '||' + (subcategory || 'all');
