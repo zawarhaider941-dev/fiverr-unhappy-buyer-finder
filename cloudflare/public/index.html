@@ -1951,9 +1951,36 @@
         return label;
       }
       function getNextRunTime() {
+        const bots = (state.bots || []).filter(b => b.nextRunAt).sort((a,b) => String(a.nextRunAt).localeCompare(String(b.nextRunAt)));
+        if (bots.length) return bots[0].nextRunAt;
         const runs = getAllRuns();
         const last = runs.length ? new Date(runs[0].ranAt).getTime() : Date.now();
         return new Date(last + state.settings.intervalHours * 3600 * 1000).toISOString();
+      }
+      function renderBotStatus() {
+        const bots = state.bots || [];
+        if (!bots.length) return '';
+        const next = bots.slice().sort((a,b) => String(a.nextRunAt).localeCompare(String(b.nextRunAt)))[0];
+        return `<section class="surface-3d p-4 sm:p-5 flex flex-col gap-3" aria-label="Category bot status">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-display text-[17px] font-bold text-white">Category Bots 24/7</h2>
+              <p class="text-[12px] text-muted mt-0.5">14 bots, har bot 12 ghante mein ek run, har takreeban 52 minute baad ek bot. Search Leads priority queue sab se pehle check hoti hai.</p>
+            </div>
+            <span class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-full bg-limeacid text-obsidian">Next: ${escapeHtml(next.name)} · ${escapeHtml(next.nextRunPKT || formatDateTime(next.nextRunAt))}</span>
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            ${bots.map(b => `<article class="rounded-2xl border border-line bg-white/5 p-3.5 flex flex-col gap-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="font-display text-[14px] font-bold text-white truncate">${escapeHtml(b.name)}</h3>
+                <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded-full ${b.queued ? 'bg-limeacid text-obsidian' : 'bg-white/10 text-muted'}">${b.queued ? b.queued + ' queued' : (b.timesPKT || []).join(' / ') + ' PKT'}</span>
+              </div>
+              <div class="text-[12px] text-muted tabular-nums">${b.subcategoryCount} subcategories · ${b.leadsFound} leads found · ${b.pendingLeads} pending</div>
+              <div class="text-[12px] text-muted">Last run: <span class="text-white font-semibold">${b.lastRunAt ? escapeHtml(formatDateTime(b.lastRunAt)) + (b.leadsFoundLastRun != null ? ' · +' + b.leadsFoundLastRun + ' new' : '') : 'NO DATA'}</span></div>
+              <div class="text-[12px] text-muted">Next run: <span class="text-limeacid font-semibold">${escapeHtml(b.nextRunPKT || formatDateTime(b.nextRunAt))}</span></div>
+            </article>`).join('')}
+          </div>
+        </section>`;
       }
       function isToday(iso) {
         if (!iso) return false;
@@ -3143,7 +3170,7 @@
             if (!Array.isArray(st.signals)) return;
             const fresh = st.signals.filter(x => !beforeIds.has(x.id) && !x.isSample && x.categoryId === categoryId && (!subcategory || x.subcategory === subcategory));
             const stillQueued = (st.searchQueue || []).some(q => q.categoryId === categoryId && (q.subcategory || 'all') === (subcategory || 'all'));
-            state.signals = st.signals; state.searchQueue = st.searchQueue || []; state.lastSearches = st.lastSearches || [];
+            state.signals = st.signals; state.searchQueue = st.searchQueue || []; state.lastSearches = st.lastSearches || []; state.bots = st.bots || state.bots || [];
             if (fresh.length || !stillQueued) {
               clearInterval(searchPollTimer);
               ui.pendingFilters = { search:'', categoryId, subcategory: subcategory || 'all', rating:'all', date:'all', score:'all', sort:'newest', flag:'all' };
@@ -3557,6 +3584,7 @@
               </div>
               <button type="button" id="activity-run-now" class="btn-lime h-10 px-5 text-[13px] inline-flex items-center gap-1.5"><i data-lucide="play" class="w-3.5 h-3.5"></i><span>Run Now</span></button>
             </div>
+            ${renderBotStatus()}
             <div class="relative flex flex-col gap-4 pl-8">
               <div class="absolute left-[11px] top-4 bottom-4 w-[2px] bg-white/15"></div>
               ${runs.map((r, idx) => idx === 0 ? `
@@ -4205,7 +4233,7 @@
       if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
       fetch('/api/state').then(r => r.json()).then(d => {
         if (d && Array.isArray(d.signals)) {
-          state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || []; state.searchQueue = d.searchQueue || []; state.lastSearches = d.lastSearches || [];
+          state.signals = d.signals; state.contacts = d.contacts || []; state.runs = d.runs || []; state.searchQueue = d.searchQueue || []; state.lastSearches = d.lastSearches || []; state.bots = d.bots || [];
           if (Array.isArray(d.savedFilters) && d.savedFilters.length) state.savedFilters = d.savedFilters;
           if (d.settings) { state.settings = Object.assign(defaultSettings(), d.settings); settingsDraft = JSON.parse(JSON.stringify(state.settings)); }
           applyTheme(); renderNavChrome(); render(true);

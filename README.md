@@ -3,7 +3,8 @@
 Finds customers who are **unhappy in public Fiverr reviews but still keep buying**
 (repeat orders, monthly subscriptions, milestones), separated by category,
 with the review comment excerpt, saved in a free SQLite database.
-Research and reporting only. The Cloudflare app's Contacts view includes a Public Business Contact Finder and a Website Intelligence tool: they read only information a business publishes on its own website (email, phone, WhatsApp, social links, company details and a limited set of common technology signals).
+Research and reporting only. An embedded legal email tool finds emails that
+businesses publicly publish on their own websites.
 
 **Roman Urdu summary:** Ye bot Fiverr ki **tamam categories** mein woh buyers
 dhoondta hai jo review mein naraz hain lekin phir bhi usi seller se service le
@@ -104,20 +105,6 @@ does not bypass anything; meanwhile any review files dropped into
 Complaint severity (lower stars = higher, max 48) + repeat strength
 (more evidence = higher, max 40) + recency (newer = higher, max 12).
 
-## Cloudflare Website Intelligence
-
-The Cloudflare app's Contacts view includes a Website Intelligence scan for an
-official business website. It returns public email addresses, telephone and
-WhatsApp links, social links (including LinkedIn when the business itself links
-to its company/profile page), organization details, and 17 common technology
-signals, each with source URLs. The scan follows the app's robots.txt and
-same-site restrictions. Fiverr, LinkedIn and other marketplace/social profile
-URLs are blocked as scan targets. It does not resolve a Fiverr username into a
-person's private phone number or email. This is a Cloudflare-compatible,
-limited OpenTechalyzer-inspired subset, not the full OpenTechalyzer CLI/MCP or
-its complete technology fingerprint database. The live Worker requires
-migration `cloudflare/migrations/0006_website_intelligence.sql`.
-
 ## Embedded email tool rules
 `finder.py contacts` is the Public Business Contact Finder, embedded.
 Only emails a business itself publicly publishes on its own website
@@ -151,3 +138,6 @@ of CommentRadar. The live bot data and backend (pending/tick persistence,
 6-hourly auto research, unlimited leads) run in the Muse CommentRadar app;
 the static Pages copy uses its built-in sample/local data only and does not
 show live leads.
+
+## Category bots 24/7 (2026-12-28)
+14 category-specific bots, one per main category, each every 12 hours Asia/Karachi, staggered about 52 minutes apart so one bot runs around the clock without rate abuse. Full schedule and subcategory rotation in `category-bots.json`. Each run checks the Search Leads priority queue first, rotates 3 subcategories of its own category, dedupes, never resets ticks, syncs Muse app + Cloudflare, reports only new solid leads (silence on zero, except explicitly queued categories). App Activity page shows each bot last run, next run PKT, leads found, pending and queued count (`/api/bots`).

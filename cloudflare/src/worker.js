@@ -11,6 +11,199 @@ const CAT_MAP = {
   'content-writing':['writing-translation','Articles & Blog Posts'],'data-entry':['data','Data Entry'],
   'virtual-assistant':['business','Virtual Assistant'],'voice-over':['music-audio','Voice Over']
 };
+
+// ---- 14 category bots, 24/7 staggered rotation (Asia/Karachi) ----
+// Each bot runs every 12 hours; start times are about 52 minutes apart, so
+// one category bot runs around the clock without hammering Fiverr.
+export const BOT_SCHEDULE=[
+  {
+    "id": "commentradar-bot-graphics-design",
+    "categoryId": "graphics-design",
+    "name": "Graphics & Design Bot",
+    "mainCategory": "Graphics & Design",
+    "timesPKT": [
+      "00:10",
+      "12:10"
+    ],
+    "subcategoryCount": 20
+  },
+  {
+    "id": "commentradar-bot-programming-tech",
+    "categoryId": "programming-tech",
+    "name": "Programming & Tech Bot",
+    "mainCategory": "Programming & Tech",
+    "timesPKT": [
+      "01:02",
+      "13:02"
+    ],
+    "subcategoryCount": 21
+  },
+  {
+    "id": "commentradar-bot-digital-marketing",
+    "categoryId": "digital-marketing",
+    "name": "Digital Marketing Bot",
+    "mainCategory": "Digital Marketing",
+    "timesPKT": [
+      "01:54",
+      "13:54"
+    ],
+    "subcategoryCount": 16
+  },
+  {
+    "id": "commentradar-bot-writing-translation",
+    "categoryId": "writing-translation",
+    "name": "Writing & Translation Bot",
+    "mainCategory": "Writing & Translation",
+    "timesPKT": [
+      "02:46",
+      "14:46"
+    ],
+    "subcategoryCount": 14
+  },
+  {
+    "id": "commentradar-bot-video-animation",
+    "categoryId": "video-animation",
+    "name": "Video & Animation Bot",
+    "mainCategory": "Video & Animation",
+    "timesPKT": [
+      "03:38",
+      "15:38"
+    ],
+    "subcategoryCount": 14
+  },
+  {
+    "id": "commentradar-bot-business",
+    "categoryId": "business",
+    "name": "Business Bot",
+    "mainCategory": "Business",
+    "timesPKT": [
+      "04:30",
+      "16:30"
+    ],
+    "subcategoryCount": 14
+  },
+  {
+    "id": "commentradar-bot-music-audio",
+    "categoryId": "music-audio",
+    "name": "Music & Audio Bot",
+    "mainCategory": "Music & Audio",
+    "timesPKT": [
+      "05:22",
+      "17:22"
+    ],
+    "subcategoryCount": 10
+  },
+  {
+    "id": "commentradar-bot-ai-services",
+    "categoryId": "ai-services",
+    "name": "AI Services Bot",
+    "mainCategory": "AI Services",
+    "timesPKT": [
+      "06:14",
+      "18:14"
+    ],
+    "subcategoryCount": 9
+  },
+  {
+    "id": "commentradar-bot-data",
+    "categoryId": "data",
+    "name": "Data Bot",
+    "mainCategory": "Data",
+    "timesPKT": [
+      "07:06",
+      "19:06"
+    ],
+    "subcategoryCount": 8
+  },
+  {
+    "id": "commentradar-bot-lifestyle",
+    "categoryId": "lifestyle",
+    "name": "Lifestyle Bot",
+    "mainCategory": "Lifestyle",
+    "timesPKT": [
+      "07:58",
+      "19:58"
+    ],
+    "subcategoryCount": 8
+  },
+  {
+    "id": "commentradar-bot-consulting",
+    "categoryId": "consulting",
+    "name": "Consulting Bot",
+    "mainCategory": "Consulting",
+    "timesPKT": [
+      "08:50",
+      "20:50"
+    ],
+    "subcategoryCount": 8
+  },
+  {
+    "id": "commentradar-bot-photography",
+    "categoryId": "photography",
+    "name": "Photography Bot",
+    "mainCategory": "Photography",
+    "timesPKT": [
+      "09:42",
+      "21:42"
+    ],
+    "subcategoryCount": 6
+  },
+  {
+    "id": "commentradar-bot-personal-growth",
+    "categoryId": "personal-growth",
+    "name": "Personal Growth Bot",
+    "mainCategory": "Personal Growth",
+    "timesPKT": [
+      "10:34",
+      "22:34"
+    ],
+    "subcategoryCount": 6
+  },
+  {
+    "id": "commentradar-bot-finance",
+    "categoryId": "finance",
+    "name": "Finance Bot",
+    "mainCategory": "Finance",
+    "timesPKT": [
+      "11:26",
+      "23:26"
+    ],
+    "subcategoryCount": 5
+  }
+];
+export function nextBotRunDate(bot,from=new Date()){
+  const pkt=new Date(from.getTime()+5*3600000);
+  let best=null;
+  for(let add=0;add<=1;add++) for(const t of bot.timesPKT){
+    const [h,m]=t.split(':').map(Number);
+    const c=new Date(Date.UTC(pkt.getUTCFullYear(),pkt.getUTCMonth(),pkt.getUTCDate()+add,h,m,0));
+    if(c>pkt&&(!best||c<best)) best=c;
+  }
+  // best is PKT wall-clock stored as UTC fields; convert back to real instant.
+  return new Date(best.getTime()-5*3600000);
+}
+export function formatPKT(date){
+  const pkt=new Date(date.getTime()+5*3600000);
+  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  let hh=pkt.getUTCHours(); const ampm=hh>=12?'PM':'AM'; hh=hh%12||12;
+  return days[pkt.getUTCDay()]+' '+pkt.getUTCDate()+' '+months[pkt.getUTCMonth()]+', '+hh+':'+String(pkt.getUTCMinutes()).padStart(2,'0')+' '+ampm+' PKT';
+}
+export function botStatus(signals=[],runs=[],searchQueue=[],from=new Date()){
+  return BOT_SCHEDULE.map(bot=>{
+    const real=signals.filter(x=>!x.isSample&&x.categoryId===bot.categoryId);
+    const keys=[bot.id,bot.categoryId,bot.name,bot.mainCategory].map(x=>x.toLowerCase());
+    const last=runs.find(r=>keys.some(k=>String(r.categoriesChecked||'').toLowerCase().includes(k)||String(r.note||'').toLowerCase().includes(k)))||null;
+    const next=nextBotRunDate(bot,from);
+    return {...bot,intervalHours:12,subcategoriesPerRun:3,
+      leadsFound:real.length,pendingLeads:real.filter(x=>x.status==='pending').length,
+      queued:(searchQueue||[]).filter(q=>q.categoryId===bot.categoryId).length,
+      lastRunAt:last?last.ranAt:null,lastRunStatus:last?last.status:null,
+      leadsFoundLastRun:last?(last.newSignals??null):null,
+      nextRunAt:next.toISOString(),nextRunPKT:formatPKT(next)};
+  });
+}
+
 const json = (o, s=200) => new Response(JSON.stringify(o), {status:s, headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}});
 const now = () => new Date().toISOString();
 const SEC_HEADERS={'x-frame-options':'DENY','x-content-type-options':'nosniff','referrer-policy':'no-referrer','permissions-policy':'camera=(), microphone=(), geolocation=()','strict-transport-security':'max-age=31536000; includeSubDomains','content-security-policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"};
@@ -98,7 +291,7 @@ async function getState(env,req=null){
   const setRow=await env.DB.prepare("SELECT value FROM settings WHERE key IN ('app:owner','app') ORDER BY key DESC").first();
   const linked={}; for(const c of con){ if(c.signal_id&&!c.opted_out&&!linked[c.signal_id]) linked[c.signal_id]=c; }
   for(const r of sig){ const c=linked[r.id]; if(c){ r._contact_email=c.email; r._contact_source=c.source_url; r._contact_website=c.domain?('https://'+c.domain):null; } }
-  return {
+  const out={
     signals:sig.map(rowToSignal),
     contacts:con.map(c=>({id:c.id,business:c.business,domain:c.domain,email:c.email,sourceUrl:c.source_url,foundAt:c.found_at,optedOut:!!c.opted_out,signalId:c.signal_id||null})),
     runs:runs.map(r=>({id:r.id,ranAt:r.ran_at,status:r.status,categoriesChecked:r.categories_checked,newSignals:r.new_signals,note:r.note})),
@@ -113,6 +306,8 @@ async function getState(env,req=null){
     }catch(e){ return []; } })(),
     settings:setRow?JSON.parse(setRow.value):null, prefs:req?prefsFromCookie(req):null
   };
+  out.bots=botStatus(out.signals,out.runs,out.searchQueue);
+  return out;
 }
 function statsOf(state){
   const real=state.signals.filter(s=>!s.isSample), sample=state.signals.filter(s=>s.isSample);
@@ -590,7 +785,7 @@ function profileLimited(key){ const t=Date.now(); const r=(profileHits.get(key)|
 // subcategory, signed out, robots.txt respected, no account, no contact
 // harvesting. Fiverr robots.txt currently disallows /search/, so a live
 // search cannot run from the Worker: the category is queued with priority
-// for the next 6-hourly bot run (which researches public indexed gig pages)
+// for the category bots (14 bots, 24/7 staggered; researches public indexed gig pages)
 // and the result says so honestly. No fake leads are ever created here.
 export const LEAD_CATEGORIES={
   'graphics-design':['Logo Design','Brand Style Guides','Business Cards & Stationery','Illustration','Website Design','App Design','UX Design','Landing Page Design','Icon Design','Packaging & Label Design','Book Design','Album Cover Design','Social Media Design','Poster & Flyer Design','Brochure Design','Presentation Design','Infographic Design','T-Shirts & Merchandise'],
@@ -645,18 +840,10 @@ export function leadSearchLimited(key,windowMs=600000){
   if(t-prev<windowMs) return Math.ceil((windowMs-(t-prev))/1000);
   leadSearchHits.set(key,t); return 0;
 }
-export function nextBotRunPKT(from=new Date()){
-  // Bot cron: every 6h aligned 02:51/08:51/14:51/20:51 Asia/Karachi (UTC+5).
-  const pkt=new Date(from.getTime()+5*3600000);
-  const slots=[2,8,14,20];
-  let next=null;
-  for(const h of slots){ const c=new Date(Date.UTC(pkt.getUTCFullYear(),pkt.getUTCMonth(),pkt.getUTCDate(),h,51,0));
-    if(c>pkt){ next=c; break; } }
-  if(!next) next=new Date(Date.UTC(pkt.getUTCFullYear(),pkt.getUTCMonth(),pkt.getUTCDate()+1,2,51,0));
-  const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  let hh=next.getUTCHours(); const ampm=hh>=12?'PM':'AM'; hh=hh%12||12;
-  return days[next.getUTCDay()]+' '+next.getUTCDate()+' '+months[next.getUTCMonth()]+', '+hh+':51 '+ampm+' PKT';
+export function nextBotRunPKT(from=new Date(),categoryId=null){
+  const bots=categoryId?BOT_SCHEDULE.filter(b=>b.categoryId===categoryId):BOT_SCHEDULE;
+  const next=bots.map(b=>nextBotRunDate(b,from)).sort((a,b)=>a-b)[0];
+  return formatPKT(next);
 }
 export async function runLeadSearch(env,body,fetchFn=fetch){
   const r=resolveLeadCategory(body||{});
@@ -688,16 +875,16 @@ export async function runLeadSearch(env,body,fetchFn=fetch){
     const queueId=await queueLeadSearch(env,categoryId,subcategory,blocked);
     try{ await env.DB.prepare('INSERT INTO runs(id,ran_at,status,categories_checked,new_signals,note) VALUES(?,?,?,?,?,?)')
       .bind('run-'+Date.now(),now(),'Queued',label,0,'Search Leads: '+blocked+'. Queued priority for next bot run.').run(); }catch(e){}
-    return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,nextRunPKT:nextBotRunPKT(),
+    return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,nextRunPKT:nextBotRunPKT(new Date(),categoryId),
       newFound:0,alreadyKnown,checkedSellers:0,checkedReviews:0,reason:blocked,
-      message:'Bot ko "'+label+'" mein specially bhej diya hai. Agle run mein bot sab se pehle isi category ko search karega aur fresh leads Pending mein dalega. Next run approx '+nextBotRunPKT()+'.'};
+      message:'Bot ko "'+label+'" mein specially bhej diya hai. Agle run mein bot sab se pehle isi category ko search karega aur fresh leads Pending mein dalega. Next category bot run approx '+nextBotRunPKT(new Date(),categoryId)+'; priority queue is checked first by every bot.'};
   }
   // Robots allows search (not the case today): we still never invent leads.
   // Queue for the research bot, which parses public gig reviews with proof.
   const queueId=await queueLeadSearch(env,categoryId,subcategory,'robots allows search; queued for research bot');
   return {ok:true,status:'queued',queued:true,priority:true,queueId,categoryId,subcategory,
     newFound:0,alreadyKnown,checkedSellers:0,checkedReviews:0,reason:'queued for research bot',
-    message:'"'+label+'" queued with priority for the next bot run (every 6 hours). New solid leads will land in Pending automatically.'};
+    message:'"'+label+'" queued with priority; every category bot checks the priority queue first (one bot about every 52 minutes, this category bot every 12 hours). New solid leads will land in Pending automatically.'};
 }
 
 async function handle(req,env){
@@ -716,6 +903,7 @@ async function handle(req,env){
       if(path==='/api/state'&&req.method==='GET'){ const st=await getState(env,req); return json({...st,stats:statsOf(st)}); }
       if(path==='/api/prefs'&&req.method==='GET'){ return json({ok:true,prefs:prefsFromCookie(req)}); }
       if(path==='/api/stats'&&req.method==='GET'){ return json(statsOf(await getState(env))); }
+      if(path==='/api/bots'&&req.method==='GET'){ const st=await getState(env); return json({ok:true,bots:st.bots,timezone:'Asia/Karachi'}); }
       if(path==='/api/signals'&&req.method==='POST'){
         if(!authed(req,env)) return json({error:'unauthorized: BOT_TOKEN bearer required'},401);
         const body=await req.json(); const list=Array.isArray(body)?body:(body.signals||[body]);

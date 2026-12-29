@@ -1,0 +1,376 @@
+{
+  "version": 1,
+  "timezone": "Asia/Karachi",
+  "design": "14 category bots, each every 12h, staggered about 52 minutes apart so one bot runs around the clock without rate abuse. Priority Search Leads queue checked first by every bot; a queued item older than 2 hours may be taken by the next bot even if it belongs to another category.",
+  "bots": [
+    {
+      "id": "commentradar-bot-graphics-design",
+      "categoryId": "graphics-design",
+      "name": "Graphics & Design Bot",
+      "mainCategory": "Graphics & Design",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "00:10",
+        "12:10"
+      ],
+      "subcategories": [
+        "logo-design",
+        "brand-identity",
+        "web-design",
+        "app-design",
+        "ux-ui-design",
+        "illustration",
+        "print-design",
+        "packaging-design",
+        "social-media-design",
+        "presentation-design",
+        "infographics",
+        "book-cover-design",
+        "tshirt-design",
+        "business-cards",
+        "banner-ads-design",
+        "image-editing-design",
+        "3d-design",
+        "architecture-design",
+        "fashion-design",
+        "game-art"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-programming-tech",
+      "categoryId": "programming-tech",
+      "name": "Programming & Tech Bot",
+      "mainCategory": "Programming & Tech",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "01:02",
+        "13:02"
+      ],
+      "subcategories": [
+        "web-development",
+        "wordpress",
+        "shopify",
+        "mobile-apps",
+        "ai-agents",
+        "ai-calling-agents",
+        "automation",
+        "cybersecurity",
+        "ecommerce-development",
+        "game-development",
+        "desktop-apps",
+        "web-programming",
+        "api-integration",
+        "database-development",
+        "qa-testing",
+        "devops-cloud",
+        "blockchain-crypto",
+        "nft-development",
+        "support-it",
+        "convert-files",
+        "user-testing"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-digital-marketing",
+      "categoryId": "digital-marketing",
+      "name": "Digital Marketing Bot",
+      "mainCategory": "Digital Marketing",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "01:54",
+        "13:54"
+      ],
+      "subcategories": [
+        "seo",
+        "social-media-marketing",
+        "content-marketing",
+        "email-marketing",
+        "ppc-advertising",
+        "affiliate-marketing",
+        "influencer-marketing",
+        "video-marketing",
+        "ecommerce-marketing",
+        "local-seo",
+        "link-building",
+        "marketing-strategy",
+        "web-analytics",
+        "music-promotion",
+        "book-marketing",
+        "podcast-marketing"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-writing-translation",
+      "categoryId": "writing-translation",
+      "name": "Writing & Translation Bot",
+      "mainCategory": "Writing & Translation",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "02:46",
+        "14:46"
+      ],
+      "subcategories": [
+        "content-writing",
+        "articles-blog-posts",
+        "copywriting",
+        "resume-writing",
+        "translation",
+        "proofreading-editing",
+        "book-writing",
+        "technical-writing",
+        "creative-writing",
+        "product-descriptions",
+        "grant-writing",
+        "scriptwriting",
+        "cover-letters",
+        "linkedin-profiles"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-video-animation",
+      "categoryId": "video-animation",
+      "name": "Video & Animation Bot",
+      "mainCategory": "Video & Animation",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "03:38",
+        "15:38"
+      ],
+      "subcategories": [
+        "video-editing",
+        "animation",
+        "whiteboard-animation",
+        "logo-animation",
+        "video-ads",
+        "intros-outros",
+        "subtitles-captions",
+        "explainer-videos",
+        "product-videos",
+        "slideshow-videos",
+        "spokesperson-videos",
+        "live-action-video",
+        "short-form-video",
+        "3d-animation"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-business",
+      "categoryId": "business",
+      "name": "Business Bot",
+      "mainCategory": "Business",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "04:30",
+        "16:30"
+      ],
+      "subcategories": [
+        "virtual-assistant",
+        "business-plans",
+        "accounting-bookkeeping",
+        "legal-services",
+        "human-resources",
+        "market-research",
+        "project-management",
+        "business-registration",
+        "financial-consulting-business",
+        "sales-services",
+        "customer-care",
+        "supply-chain",
+        "event-management",
+        "career-counseling"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-music-audio",
+      "categoryId": "music-audio",
+      "name": "Music & Audio Bot",
+      "mainCategory": "Music & Audio",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "05:22",
+        "17:22"
+      ],
+      "subcategories": [
+        "voice-over",
+        "mixing-mastering",
+        "podcast-editing",
+        "jingles-intros",
+        "music-production",
+        "songwriting",
+        "audio-editing",
+        "sound-design",
+        "vocal-tuning",
+        "dj-drops-tags"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-ai-services",
+      "categoryId": "ai-services",
+      "name": "AI Services Bot",
+      "mainCategory": "AI Services",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "06:14",
+        "18:14"
+      ],
+      "subcategories": [
+        "ai-apps",
+        "ai-art",
+        "ai-writing",
+        "ai-automation-services",
+        "ai-chatbots-services",
+        "ai-video",
+        "ai-music",
+        "ai-data-services",
+        "prompt-engineering"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-data",
+      "categoryId": "data",
+      "name": "Data Bot",
+      "mainCategory": "Data",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "07:06",
+        "19:06"
+      ],
+      "subcategories": [
+        "data-entry",
+        "data-analysis",
+        "data-scraping",
+        "databases-data",
+        "data-visualization",
+        "data-mining",
+        "data-processing",
+        "machine-learning-data"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-lifestyle",
+      "categoryId": "lifestyle",
+      "name": "Lifestyle Bot",
+      "mainCategory": "Lifestyle",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "07:58",
+        "19:58"
+      ],
+      "subcategories": [
+        "lifestyle-coaching",
+        "astrology-psychics",
+        "gaming-lifestyle",
+        "arts-crafts",
+        "relationship-advice",
+        "fitness-wellness",
+        "travel-planning",
+        "collectibles"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-consulting",
+      "categoryId": "consulting",
+      "name": "Consulting Bot",
+      "mainCategory": "Consulting",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "08:50",
+        "20:50"
+      ],
+      "subcategories": [
+        "marketing-consulting",
+        "business-consulting",
+        "finance-consulting",
+        "tech-consulting",
+        "seo-consulting",
+        "hr-consulting",
+        "legal-consulting",
+        "startup-consulting"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-photography",
+      "categoryId": "photography",
+      "name": "Photography Bot",
+      "mainCategory": "Photography",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "09:42",
+        "21:42"
+      ],
+      "subcategories": [
+        "product-photography",
+        "photo-editing-retouching",
+        "portrait-photography",
+        "real-estate-photography",
+        "food-photography",
+        "event-photography"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-personal-growth",
+      "categoryId": "personal-growth",
+      "name": "Personal Growth Bot",
+      "mainCategory": "Personal Growth",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "10:34",
+        "22:34"
+      ],
+      "subcategories": [
+        "personal-coaching",
+        "online-tutoring",
+        "language-lessons",
+        "music-lessons",
+        "fitness-training",
+        "mindfulness"
+      ],
+      "subcategoriesPerRun": 3
+    },
+    {
+      "id": "commentradar-bot-finance",
+      "categoryId": "finance",
+      "name": "Finance Bot",
+      "mainCategory": "Finance",
+      "timezone": "Asia/Karachi",
+      "intervalHours": 12,
+      "timesPKT": [
+        "11:26",
+        "23:26"
+      ],
+      "subcategories": [
+        "financial-planning",
+        "tax-services",
+        "investment-analysis",
+        "crypto-finance",
+        "loans-credit"
+      ],
+      "subcategoriesPerRun": 3
+    }
+  ]
+}
